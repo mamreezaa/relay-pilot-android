@@ -76,6 +76,10 @@ class TodoViewModel(
         }
     }
 
+    fun retry() {
+        if (list == ListState.Failed) load()
+    }
+
     fun scrolledToEnd() {
         scrollToEnd = false
     }

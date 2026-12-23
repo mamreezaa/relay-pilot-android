@@ -75,6 +75,7 @@ func run(ctx context.Context, backend, adb string) (err error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /start", h.answer(h.start))
+	mux.HandleFunc("POST /stop", h.answer(h.stop))
 	mux.HandleFunc("GET /count", h.answer(h.count))
 	mux.HandleFunc("POST /reset", h.answer(h.reset))
 	_, port, err := serve(mux)
@@ -140,6 +141,16 @@ func (h *helper) start(r *http.Request) (string, error) {
 	}
 	h.servers[devicePort] = s
 	return fmt.Sprintf(`{"port":%s}`, s.port), nil
+}
+
+// stop ends the server but keeps the device's port, as when a person stops their server.
+func (h *helper) stop(r *http.Request) (string, error) {
+	s := h.servers[r.FormValue("port")]
+	if s == nil {
+		return "", fmt.Errorf("no server on device port %s", r.FormValue("port"))
+	}
+	s.kill()
+	return "", nil
 }
 
 func (h *helper) count(r *http.Request) (string, error) {

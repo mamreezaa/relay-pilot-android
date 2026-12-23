@@ -24,6 +24,11 @@ class TestServer : ExternalResource() {
         return Running("http://localhost:$devicePort", JSONObject(answer).getInt("port"))
     }
 
+    /** Ends the server behind [devicePort], as when a person stops theirs: a connection then closes without an answer. */
+    fun stop(devicePort: Int = 18090) {
+        askHelper("POST", "/stop?port=$devicePort")
+    }
+
     private fun reset() {
         askHelper("POST", "/reset")
     }
