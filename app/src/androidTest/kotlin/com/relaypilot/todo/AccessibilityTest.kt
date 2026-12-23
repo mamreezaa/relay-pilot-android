@@ -165,7 +165,4 @@ class AccessibilityTest {
         val textBounds = Rect(inside.positionInRoot, inside.size.toSize())
         assertEquals("$text isn't inside its button", textBounds, textBounds.intersect(outside.boundsInRoot))
     }
-
-    private fun AccessibilityNodeInfo.withDescendants(): List<AccessibilityNodeInfo> =
-        listOf(this) + (0 until childCount).mapNotNull { getChild(it) }.flatMap { it.withDescendants() }
 }

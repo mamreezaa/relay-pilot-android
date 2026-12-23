@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:icon="@mipmap/ic_launcher"
         android:label="To-do"
         android:theme="@style/AppTheme">
         <!-- Android 10 tells the app the keyboard's height only with adjustResize. -->

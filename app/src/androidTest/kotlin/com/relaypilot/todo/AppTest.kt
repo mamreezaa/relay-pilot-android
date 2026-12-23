@@ -3,6 +3,7 @@ package com.relaypilot.todo
 import android.app.UiAutomation
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -108,6 +109,9 @@ fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
 }
 
 val automation: UiAutomation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+fun AccessibilityNodeInfo.withDescendants(): List<AccessibilityNodeInfo> =
+    listOf(this) + (0 until childCount).mapNotNull { getChild(it) }.flatMap { it.withDescendants() }
 
 /** Runs [command] on the emulator and waits for its end. */
 fun shell(command: String): String =
