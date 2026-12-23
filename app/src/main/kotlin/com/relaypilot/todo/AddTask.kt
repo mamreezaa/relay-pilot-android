@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -18,6 +20,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -41,7 +45,14 @@ fun AddTask(draft: TextFieldValue, message: String?, onEdit: (TextFieldValue) ->
             }
         }
         if (message != null) {
-            Text(message, Modifier.padding(start = 14.dp, top = 6.dp, end = 14.dp), style = TodoText.Message)
+            val inView = remember { BringIntoViewRequester() }
+            // In landscape the message would appear behind the open keyboard.
+            LaunchedEffect(message) { inView.bringIntoView() }
+            Text(
+                message,
+                Modifier.bringIntoViewRequester(inView).padding(start = 14.dp, top = 6.dp, end = 14.dp),
+                style = TodoText.Message,
+            )
         }
     }
 }

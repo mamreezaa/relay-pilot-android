@@ -256,33 +256,36 @@ class AddTest {
     fun testInLandscapeTheFieldStaysAboveTheKeyboard() {
         val running = server.start()
         running.add("Buy milk")
-        restoring("secure show_ime_with_hard_keyboard") { setting ->
-            shell("settings put $setting 1")
-            turning {
-                launchApp(running.url).use { app ->
-                    turn(UiAutomation.ROTATION_FREEZE_90)
-                    app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
-                    compose.waitForText("Buy milk")
+        typingInLandscape(running) { app ->
+            val keyboardTop = checkNotNull(app.keyboardTop())
+            compose.field().assertIsWholeAbove(keyboardTop)
+            compose.addButton().assertIsWholeAbove(keyboardTop)
 
-                    compose.field().performClick()
-                    compose.waitUntil("the keyboard is open", timeoutMillis = 10_000) { app.keyboardTop() != null }
-                    val keyboardTop = checkNotNull(app.keyboardTop())
-                    // The keyboard slides in, and the field moves with it.
-                    compose.waitUntil("the field is above the keyboard", timeoutMillis = 10_000) {
-                        compose.field().bottom() <= keyboardTop
-                    }
-                    assertTrue("Add is behind the keyboard", compose.addButton().bottom() <= keyboardTop)
-
-                    // Slowly, because a fling would move the row out at the top.
-                    compose.onRoot().performTouchInput {
-                        swipeUp(startY = keyboardTop - 1f, endY = keyboardTop - 100.dp.toPx(), durationMillis = 1_000)
-                    }
-                    val row = compose.onNodeWithTag("task").assertIsDisplayed()
-                    assertTrue("the row is behind the keyboard", row.bottom() <= keyboardTop)
-                    val node = row.fetchSemanticsNode()
-                    assertEquals("the row is cut off", node.size.height.toFloat(), node.boundsInRoot.height)
-                }
+            val row = compose.onNodeWithTag("task")
+            val hidden = row.bottom() - keyboardTop
+            // Slowly, because a fling would move the row out at the top.
+            compose.onRoot().performTouchInput {
+                val start = keyboardTop - 1f
+                // The first part of a swipe, the touch slop, doesn't scroll yet.
+                val distance = hidden + viewConfiguration.touchSlop + 4.dp.toPx()
+                swipeUp(startY = start, endY = start - distance, durationMillis = 1_000)
             }
+            row.assertIsWholeAbove(keyboardTop)
+        }
+    }
+
+    @Test
+    fun testAC17InLandscapeTheMessageStaysAboveTheKeyboard() {
+        val running = server.start()
+        running.add("Buy milk")
+        typingInLandscape(running) { app ->
+            compose.field().performTextInput("a".repeat(201))
+            compose.addButton().performClick()
+            compose.waitForText(REFUSED)
+
+            val keyboardTop = app.keyboardTop() ?: throw AssertionError("the keyboard is closed")
+            compose.onNodeWithText(REFUSED).assertIsWholeAbove(keyboardTop)
+            compose.field().assertIsWholeAbove(keyboardTop)
         }
     }
 
@@ -332,6 +335,28 @@ class AddTest {
         }
     }
 
+    /** Runs [test] with the app in landscape, the list loaded and the keyboard open for the field. */
+    private fun typingInLandscape(running: TestServer.Running, test: (ActivityScenario<MainActivity>) -> Unit) {
+        restoring("secure show_ime_with_hard_keyboard") { setting ->
+            shell("settings put $setting 1")
+            turning {
+                launchApp(running.url).use { app ->
+                    turn(UiAutomation.ROTATION_FREEZE_90)
+                    app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
+                    compose.waitForText("Buy milk")
+
+                    compose.field().performClick()
+                    compose.waitUntil("the keyboard is open", timeoutMillis = 10_000) { app.keyboardTop() != null }
+                    // The keyboard slides in, and the field moves with it.
+                    compose.waitUntil("the field is above the keyboard", timeoutMillis = 10_000) {
+                        app.keyboardTop()?.let { compose.field().bottom() <= it } == true
+                    }
+                    test(app)
+                }
+            }
+        }
+    }
+
     /** Runs [command] on the emulator and waits for its end. */
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
@@ -349,6 +374,14 @@ class AddTest {
     /** The bottom edge in the window. Unlike the node's bounds, it doesn't stop where the node is cut off. */
     private fun SemanticsNodeInteraction.bottom(): Float =
         fetchSemanticsNode().run { positionInWindow.y + size.height }
+
+    /** The node ends above [keyboardTop] and isn't cut off at the top or bottom. */
+    private fun SemanticsNodeInteraction.assertIsWholeAbove(keyboardTop: Int) {
+        assertIsDisplayed()
+        assertTrue("ends at ${bottom()}, the keyboard starts at $keyboardTop", bottom() <= keyboardTop)
+        val node = fetchSemanticsNode()
+        assertEquals("cut off", node.size.height.toFloat(), node.boundsInRoot.height)
+    }
 
     /** The keyboard's top edge in the window, or null while the keyboard is closed. */
     private fun ActivityScenario<MainActivity>.keyboardTop(): Int? = topOf(WindowInsetsCompat.Type.ime())
