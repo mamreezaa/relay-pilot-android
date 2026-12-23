@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -42,6 +43,7 @@ object TodoText {
         lineHeightStyle = FullLines,
     )
     val TaskDone = Task.copy(color = TodoColors.TextDone, textDecoration = TextDecoration.LineThrough)
+    val Empty = Task.copy(textAlign = TextAlign.Center)
     val Field = TextStyle(color = TodoColors.Text, fontSize = 16.sp)
     val Placeholder = Field.copy(color = TodoColors.Placeholder)
     val Button = TextStyle(color = TodoColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

@@ -128,8 +128,8 @@ func (h *helper) start(r *http.Request) (string, error) {
 		err = nil
 	}
 	target := "tcp:" + s.port
-	if r.FormValue("count") == "true" {
-		s.proxy, target, err = serve(s.counting())
+	if slow := r.FormValue("slow"); slow != "" || r.FormValue("count") == "true" {
+		s.proxy, target, err = serve(s.counting(slow))
 	}
 	if err == nil {
 		_, err = h.reverse("tcp:"+devicePort, target)
@@ -254,14 +254,23 @@ func (s *server) isEmpty() bool {
 	return err == nil && string(body) == "[]"
 }
 
-// counting passes every request on to the server and counts it.
-func (s *server) counting() http.Handler {
+// counting counts every request and passes it on to the server, the slow one ("GET /todos") only after 3 seconds.
+func (s *server) counting(slow string) http.Handler {
 	s.counts = map[string]int{}
 	forward := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:" + s.port})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		request := r.Method + " " + r.URL.Path
 		s.mu.Lock()
-		s.counts[r.Method+" "+r.URL.Path]++
+		s.counts[request]++
 		s.mu.Unlock()
+		if request == slow {
+			select {
+			case <-time.After(3 * time.Second):
+			case <-s.exited: // the next server may get the same port, and this request isn't for that one
+				http.Error(w, "the server has ended", http.StatusBadGateway)
+				return
+			}
+		}
 		forward.ServeHTTP(w, r)
 	})
 }

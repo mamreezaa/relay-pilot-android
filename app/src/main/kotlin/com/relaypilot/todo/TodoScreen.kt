@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -26,7 +27,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,11 +64,29 @@ fun TodoScreen(model: TodoViewModel) {
         AddTask(model.draft, model.message, model::edit, model::add)
         Box(Modifier.fillMaxSize().imePadding()) {
             when (val list = model.list) {
-                ListState.Loading -> {}
-                is ListState.Loaded -> TaskList(list.todos, model.scrollToEnd, model::scrolledToEnd)
+                ListState.Loading -> InTheMiddle {
+                    CircularProgressIndicator(Modifier.size(32.dp), TodoColors.Accent, strokeWidth = 3.dp)
+                }
+                is ListState.Loaded ->
+                    if (list.todos.isEmpty()) {
+                        InTheMiddle { Text("Nothing to do. Add your first task.", style = TodoText.Empty) }
+                    } else {
+                        TaskList(list.todos, model.scrollToEnd, model::scrolledToEnd)
+                    }
                 ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
             }
         }
+    }
+}
+
+/** Shows [content] in the middle of the space above the navigation bar or keyboard. It scrolls when it doesn't fit. */
+@Composable
+private fun InTheMiddle(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 
@@ -73,7 +95,7 @@ fun TodoScreen(model: TodoViewModel) {
 private fun TaskList(todos: List<Todo>, scrollToEnd: Boolean, onScrolledToEnd: () -> Unit) {
     val state = rememberLazyListState()
     LaunchedEffect(scrollToEnd, todos.size) {
-        if (!scrollToEnd || todos.isEmpty()) return@LaunchedEffect
+        if (!scrollToEnd) return@LaunchedEffect
         try {
             state.scrollToItem(todos.lastIndex)
         } finally {

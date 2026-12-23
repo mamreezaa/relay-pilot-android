@@ -3,11 +3,9 @@ package com.relaypilot.todo
 import android.app.UiAutomation
 import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,7 +30,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
@@ -117,13 +114,32 @@ class AddTest {
                 assertEquals(before, running.count("POST /todos"))
                 assertEquals(listOf("Buy milk"), compose.rows())
                 // Any other text would be a message.
-                assertEquals(texts.toSet(), textsOnScreen())
+                assertEquals(texts.toSet(), compose.textsOnScreen())
                 compose.addButton().assertIsEnabled()
             }
             addDoesNothing("To-do", "New task", "Add", "Buy milk")
             compose.field().performTextInput("   ")
             addDoesNothing("To-do", "Add", "Buy milk")
             takeScreenshot().writeToTestStorage("qa-AC15")
+        }
+    }
+
+    @Test
+    fun testAC16RepeatedTapsAddTheTaskOnce() {
+        val running = server.start(slow = "POST /todos")
+        launchApp(running.url).use {
+            compose.field().performTextInput("Oat milk")
+            // From before the first tap, so that slow taps don't bring the end of the 2 seconds near the answer.
+            val end = SystemClock.elapsedRealtime() + 2_000
+            repeat(3) { compose.addButton().performClick() }
+            while (SystemClock.elapsedRealtime() < end) {
+                assertEquals(emptyList<String>(), compose.rows())
+                Thread.sleep(100)
+            }
+            takeScreenshot().writeToTestStorage("qa-AC16")
+
+            waitForRows("Oat milk")
+            assertEquals(1, running.count("POST /todos"))
         }
     }
 
@@ -263,13 +279,6 @@ class AddTest {
         compose.field().assertTextEquals("New task", "")
     }
 
-    private fun textsOnScreen(): Set<String> =
-        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-            .map { it.text }
-            .toSet()
-
     /** Runs [test] and puts the old value of the [setting] back, also when the test fails. */
     private fun restoring(setting: String, test: (setting: String) -> Unit) {
         val old = shell("settings get $setting")
@@ -299,16 +308,7 @@ class AddTest {
         fetchSemanticsNode().run { positionInWindow.y + size.height }
 
     /** The keyboard's top edge in the window, or null while the keyboard is closed. */
-    private fun ActivityScenario<MainActivity>.keyboardTop(): Int? {
-        var top: Int? = null
-        onActivity {
-            val window = it.window.decorView
-            val insets = checkNotNull(ViewCompat.getRootWindowInsets(window))
-            val keyboard = WindowInsetsCompat.Type.ime()
-            if (insets.isVisible(keyboard)) top = window.height - insets.getInsets(keyboard).bottom
-        }
-        return top
-    }
+    private fun ActivityScenario<MainActivity>.keyboardTop(): Int? = topOf(WindowInsetsCompat.Type.ime())
 
     private fun TestServer.Running.titles(): List<String> = parseTodos(todos()).map { it.title }
 }
