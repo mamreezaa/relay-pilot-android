@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,3 +29,8 @@ fun ComposeTestRule.rows(): List<String> =
     onAllNodesWithTag("task", useUnmergedTree = true).fetchSemanticsNodes()
         .sortedBy { it.boundsInRoot.top }
         .map { row -> row.children.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString() }
+
+/** The field for a new task. */
+fun ComposeTestRule.field(): SemanticsNodeInteraction = onNode(hasSetTextAction())
+
+fun ComposeTestRule.addButton(): SemanticsNodeInteraction = onNode(hasText("Add") and hasClickAction())

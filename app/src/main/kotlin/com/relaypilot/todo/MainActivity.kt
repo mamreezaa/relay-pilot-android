@@ -26,6 +26,6 @@ class MainActivity : ComponentActivity() {
         // The app is light in the phone's dark mode too, so the bars' icons are always dark.
         val darkIcons = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = darkIcons, navigationBarStyle = darkIcons)
-        setContent { TodoScreen(model.list) }
+        setContent { TodoScreen(model) }
     }
 }

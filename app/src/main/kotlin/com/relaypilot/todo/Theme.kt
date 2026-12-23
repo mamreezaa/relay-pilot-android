@@ -12,8 +12,12 @@ object TodoColors {
     val Accent = Color(0xFF2F5BEA)
     val Background = Color(0xFFF2F2F5)
     val Card = Color(0xFFFFFFFF)
+    val Error = Color(0xFFB3261E)
     val Line = Color(0xFFE8E8EC)
+    val OnAccent = Color(0xFFFFFFFF)
     val OpenCircle = Color(0xFF8A8A90)
+    val Outline = Color(0xFF8A8A90)
+    val Placeholder = Color(0xFF76766F)
     val Text = Color(0xFF1A1A1A)
     val TextDone = Color(0xFF6B6B70)
     val Tick = Color(0xFFFFFFFF)
@@ -38,4 +42,12 @@ object TodoText {
         lineHeightStyle = FullLines,
     )
     val TaskDone = Task.copy(color = TodoColors.TextDone, textDecoration = TextDecoration.LineThrough)
+    val Field = TextStyle(color = TodoColors.Text, fontSize = 16.sp)
+    val Button = TextStyle(color = TodoColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    val Message = TextStyle(
+        color = TodoColors.Error,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        lineHeightStyle = FullLines,
+    )
 }

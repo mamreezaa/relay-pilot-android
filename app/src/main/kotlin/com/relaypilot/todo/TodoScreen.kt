@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TodoScreen(list: ListState) {
+fun TodoScreen(model: TodoViewModel) {
     Column(
         Modifier
             .fillMaxSize()
@@ -52,10 +52,11 @@ fun TodoScreen(list: ListState) {
             Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp),
             style = TodoText.Title,
         )
-        when (list) {
+        AddTask(model.draft, model.message, model::edit, model::add)
+        when (val list = model.list) {
             ListState.Loading -> {}
             is ListState.Loaded -> TaskList(list.todos)
-            ListState.Failed -> Text("Can't reach the server", Modifier.padding(16.dp), style = TodoText.Task)
+            ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
         }
     }
 }
@@ -68,7 +69,8 @@ private fun TaskList(todos: List<Todo>) {
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp + navigationBar),
     ) {
-        itemsIndexed(todos, key = { _, todo -> todo.id }) { index, todo ->
+        // No key: after a server restart a new task can have the id of a listed one, and a repeated key crashes.
+        itemsIndexed(todos) { index, todo ->
             val top = if (index == 0) 16.dp else 0.dp
             val bottom = if (index == todos.lastIndex) 16.dp else 0.dp
             Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(TodoColors.Card)) {

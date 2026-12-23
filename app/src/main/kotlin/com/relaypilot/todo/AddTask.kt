@@ -1,0 +1,85 @@
+package com.relaypilot.todo
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+
+/** The field for a new task with its button, and below them the [message] that says why an add failed. */
+@Composable
+fun AddTask(draft: TextFieldValue, message: String?, onEdit: (TextFieldValue) -> Unit, onAdd: () -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(draft, hasError = message != null, onEdit, onAdd, Modifier.weight(1f))
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(TodoColors.Accent, TodoColors.OnAccent),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+            ) {
+                Text("Add", style = TodoText.Button)
+            }
+        }
+        if (message != null) {
+            Text(message, Modifier.padding(start = 14.dp, top = 6.dp, end = 14.dp), style = TodoText.Message)
+        }
+    }
+}
+
+// Deprecated for the field with a TextFieldState, but the view model holds the text as a TextFieldValue.
+@Suppress("DEPRECATION")
+@Composable
+private fun Field(
+    draft: TextFieldValue,
+    hasError: Boolean,
+    onEdit: (TextFieldValue) -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val outline = if (hasError) 2.dp else 1.dp
+    BasicTextField(
+        value = draft,
+        onValueChange = onEdit,
+        modifier = modifier,
+        textStyle = TodoText.Field,
+        // With an action of its own, Done doesn't close the keyboard.
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onAdd() }),
+        singleLine = true,
+        decorationBox = { text ->
+            Box(
+                Modifier
+                    .heightIn(min = 56.dp)
+                    .background(TodoColors.Card, shape)
+                    .border(outline, if (hasError) TodoColors.Error else TodoColors.Outline, shape)
+                    // The design's 14 start inside the outline.
+                    .padding(horizontal = outline + 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (draft.text.isEmpty()) Text("New task", style = TodoText.Field.copy(color = TodoColors.Placeholder))
+                text()
+            }
+        },
+    )
+}
