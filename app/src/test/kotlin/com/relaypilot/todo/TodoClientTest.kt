@@ -100,7 +100,7 @@ class TodoClientTest {
 
     @Test
     fun `a 400 without a text is not a refused title`() {
-        for (body in listOf("", "{}", """{"error":null}""")) {
+        for (body in listOf("", "{}", """{"error":null}""", """{"error":""}""")) {
             assertFails("400 Bad Request", body) { it.add("Oat milk") }
         }
     }

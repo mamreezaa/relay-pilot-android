@@ -48,7 +48,8 @@ class TodoClient(private val serverUrl: String, private val timeLimit: Duration 
                 val answer = connection.errorStream?.bufferedReader()?.readText().orEmpty()
                 // Not getString: Android's turns a null into the text "null".
                 val error = JSONObject(answer).opt("error") as? String
-                throw if (error == null) IOException("POST /todos answered 400 without a text") else TitleRefused(error)
+                if (error.isNullOrBlank()) throw IOException("POST /todos answered 400 without a text")
+                throw TitleRefused(error)
             }
             else -> throw IOException("POST /todos answered $status")
         }

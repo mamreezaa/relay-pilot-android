@@ -95,7 +95,14 @@ class ServerDownTest {
 
         compose.onNodeWithText(TRY_AGAIN).performClick()
         assertItShowsAgain()
+        // The tap's ripple fades in real time, not on the test's clock.
+        Thread.sleep(1_000)
         takeScreenshot().writeToTestStorage("qa-AC21")
+
+        // The button still works.
+        server.start()
+        compose.onNodeWithText(TRY_AGAIN).performClick()
+        compose.waitForText("Nothing to do. Add your first task.")
     }
 
     @Test
@@ -170,6 +177,8 @@ class ServerDownTest {
                 compose.field().assertTextEquals("Oat milk")
                 assertEquals(1, running.count("POST /todos"))
             }
+            // The tap's ripple fades in real time, not on the test's clock.
+            Thread.sleep(1_000)
             takeScreenshot().writeToTestStorage("qa-AC25")
         }
     }
