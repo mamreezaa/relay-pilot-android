@@ -67,6 +67,6 @@ To test several Android versions, start an emulator for each and name them all:
 ci/emulator-tests.sh emulator-5554 emulator-5556
 ```
 
-This runs the two commands above on one emulator after another and passes on arguments like `-PbackendDir=<folder>`. The pictures and results of each version are then in `build/emulator-tests/android-<version>/`. A QA report needs both versions: Android 10, the oldest the app supports, and the newest one.
+This runs the two commands above on one emulator after another and passes on arguments like `-PbackendDir=<folder>`. The pictures and results of each version are then in `build/emulator-tests/android-<version>/`, those of the first command in `other-address/` there. A version without pictures or results counts as failed. A QA report needs both versions: Android 10, the oldest the app supports, and the newest one.
 
 Gradle starts the helper in `testserver/` for these tests. It builds the real server and gives each test a new, empty copy on a free port of your computer. It sets up the `adb reverse` entries itself. When the tests end it stops its servers and puts the entries back as they were. It never touches port 8090 of your computer, so your own server can keep running.
