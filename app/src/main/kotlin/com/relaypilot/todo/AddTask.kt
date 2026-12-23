@@ -28,6 +28,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -48,15 +53,18 @@ fun AddTask(draft: TextFieldValue, message: String?, onEdit: (TextFieldValue) ->
                 Text("Add", style = TodoText.Button)
             }
         }
-        if (message != null) {
-            val inView = remember { BringIntoViewRequester() }
-            // In landscape the message would appear behind the open keyboard.
-            LaunchedEffect(message) { inView.bringIntoView() }
-            Text(
-                message,
-                Modifier.bringIntoViewRequester(inView).padding(start = 14.dp, top = 6.dp, end = 14.dp),
-                style = TodoText.Message,
-            )
+        // Screen readers say what changes in a live region, so it is there before the message.
+        Box(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            if (message != null) {
+                val inView = remember { BringIntoViewRequester() }
+                // In landscape the message would appear behind the open keyboard.
+                LaunchedEffect(message) { inView.bringIntoView() }
+                Text(
+                    message,
+                    Modifier.bringIntoViewRequester(inView).padding(start = 14.dp, top = 6.dp, end = 14.dp),
+                    style = TodoText.Message,
+                )
+            }
         }
     }
 }
@@ -82,7 +90,8 @@ private fun Field(
     BasicTextField(
         value = draft,
         onValueChange = onEdit,
-        modifier = modifier,
+        // Not a content description: Android can read that out in place of the typed text.
+        modifier = modifier.semantics { hintText = "New task" },
         textStyle = TodoText.Field,
         // With an action of its own, Done doesn't close the keyboard.
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -99,7 +108,10 @@ private fun Field(
                     .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (draft.text.isEmpty()) Text("New task", style = TodoText.Placeholder)
+                if (draft.text.isEmpty()) {
+                    // Screen readers already get the hint, and would say the name twice.
+                    Text("New task", Modifier.semantics { hideFromAccessibility() }, style = TodoText.Placeholder)
+                }
                 text()
             }
         },
