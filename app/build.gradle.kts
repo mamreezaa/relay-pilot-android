@@ -53,6 +53,9 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
 
+// CiScriptTest reads this file, so an edit to it must run the unit tests again.
+tasks.withType<Test>().configureEach { inputs.file(rootProject.file("ci/test.sh")) }
+
 /** Runs testserver/ on this computer during the emulator tests. It gives every test a fresh copy of the real server. */
 abstract class TestServerHelper : BuildService<TestServerHelper.Params>, AutoCloseable {
     interface Params : BuildServiceParameters {
