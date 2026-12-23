@@ -53,7 +53,8 @@ fun AddTask(draft: TextFieldValue, message: String?, onEdit: (TextFieldValue) ->
                 Text("Add", style = TodoText.Button)
             }
         }
-        // Screen readers say what changes in a live region, so it is there before the message.
+        // Compose reports a change on the closest ancestor that merges its descendants. For the message that is this
+        // Box, so the Box is the live region.
         Box(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             if (message != null) {
                 val inView = remember { BringIntoViewRequester() }

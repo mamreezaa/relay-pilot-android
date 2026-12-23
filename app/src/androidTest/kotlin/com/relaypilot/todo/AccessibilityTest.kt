@@ -58,24 +58,33 @@ class AccessibilityTest {
             }
         }
         val old = textSize()
-        restoring("system font_scale") {
-            val normal = assertWorksAt(1f, heightBefore = 0)
-            // The largest size in Android 10's settings, and the largest since Android 14.
-            val larger = assertWorksAt(1.3f, normal)
-            assertWorksAt(2f, larger)
+        // `use` waits also after a failure: else the next test's screen could open again in the middle of that test.
+        // When both fail, it reports the test's failure and not the wait's.
+        AutoCloseable { waitForTextSize(old) }.use {
+            restoring("system font_scale") {
+                val normal = assertWorksAt(1f, heightBefore = 0)
+                // The largest size in Android 10's settings, and the largest since Android 14.
+                val larger = assertWorksAt(1.3f, normal)
+                assertWorksAt(2f, larger)
 
-            compose.onServerDownScreen(server) {
-                val tryAgain = compose.onNodeWithText(TRY_AGAIN)
-                tryAgain.performScrollTo()
-                assertNoTextIsCut("To-do", "New task", "Add", "Can't reach the server", TRY_AGAIN)
-                assertTextIsInside(TRY_AGAIN, tryAgain)
-                server.start()
-                tryAgain.performClick()
-                compose.waitForText("Nothing to do. Add your first task.")
+                compose.onServerDownScreen(server) {
+                    val tryAgain = compose.onNodeWithText(TRY_AGAIN)
+                    tryAgain.performScrollTo()
+                    assertNoTextIsCut("To-do", "New task", "Add", "Can't reach the server", TRY_AGAIN)
+                    assertTextIsInside(TRY_AGAIN, tryAgain)
+                    server.start()
+                    tryAgain.performClick()
+                    val noTasks = "Nothing to do. Add your first task."
+                    compose.waitForText(noTasks)
+
+                    compose.field().performTextInput("a".repeat(201))
+                    compose.addButton().performClick()
+                    compose.waitForText(REFUSED)
+                    assertNoTextIsCut("To-do", "Add", REFUSED, noTasks)
+                    assertTextIsInside("Add", compose.addButton())
+                }
             }
         }
-        // Otherwise the next test's screen could open again in the middle of that test.
-        waitForTextSize(old)
     }
 
     @Test
