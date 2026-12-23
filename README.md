@@ -47,3 +47,15 @@ ci/test.sh
 ```
 
 This runs the unit tests. They need no emulator.
+
+The emulator tests need a running emulator, Go 1.27 or newer and the folder of `relay-pilot-backend`:
+
+```
+./gradlew connectedDebugAndroidTest
+```
+
+- The backend folder is expected at `../relay-pilot-backend`. For another place add `-PbackendDir=<folder>`; a relative path starts at this repo's folder. The folder is only read.
+- With more than one device, name the one to test on: `ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest`. `adb devices` lists them.
+- For a single class add `-Pandroid.testInstrumentationRunnerArguments.class=com.relaypilot.todo.TestServerTest`.
+
+Gradle starts the helper in `testserver/` for these tests. It builds the real server and gives each test a new, empty copy on a free port of your computer. It sets up the `adb reverse` entries itself. When the tests end it stops its servers and puts the entries back as they were. It never touches port 8090 of your computer, so your own server can keep running.

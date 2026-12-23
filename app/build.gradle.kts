@@ -1,3 +1,7 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import java.util.concurrent.TimeUnit
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -47,4 +51,73 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
+
+/** Runs testserver/ on this computer during the emulator tests. It gives every test a fresh copy of the real server. */
+abstract class TestServerHelper : BuildService<TestServerHelper.Params>, AutoCloseable {
+    interface Params : BuildServiceParameters {
+        val source: DirectoryProperty
+        val backend: DirectoryProperty
+        val adb: RegularFileProperty
+        val binary: RegularFileProperty
+        val environment: MapProperty<String, String>
+    }
+
+    private var helper: Process? = null
+
+    fun start() {
+        val binary = parameters.binary.get().asFile.path
+        val go = parameters.environment.get()["PATH"].orEmpty().split(File.pathSeparator)
+            .map { File(it, "go") }.firstOrNull { it.canExecute() }
+            ?: throw GradleException("The emulator tests need Go: install Go 1.27 or newer and add `go` to your PATH.")
+        val build = run(go.path, "build", "-buildvcs=false", "-o", binary, ".")
+        val buildOutput = build.inputStream.bufferedReader().readText()
+        if (build.waitFor() != 0) throw GradleException("Can't build testserver/:\n$buildOutput")
+
+        val started = run(
+            binary,
+            "-backend", parameters.backend.get().asFile.path,
+            "-adb", parameters.adb.get().asFile.path,
+        )
+        helper = started
+        val lines = generateSequence { started.inputReader().readLine() }
+        val error = mutableListOf<String>()
+        if (lines.onEach { error += it }.none { it == "ready" }) {
+            throw GradleException("The test server helper can't start:\n" + error.joinToString("\n"))
+        }
+    }
+
+    override fun close() {
+        val helper = helper ?: return
+        helper.outputStream.close() // its standard input: the helper cleans up and ends
+        if (!helper.waitFor(60, TimeUnit.SECONDS)) {
+            helper.descendants().forEach { it.destroyForcibly() }
+            helper.destroyForcibly()
+        }
+        val problems = helper.inputReader().readText()
+        if (problems.isNotBlank()) Logging.getLogger("testserver").warn("Test server helper: $problems")
+    }
+
+    // Gradle's daemon outlives a call, so the environment of this call is passed on explicitly.
+    private fun run(vararg command: String): Process = ProcessBuilder(*command)
+        .directory(parameters.source.get().asFile)
+        .redirectErrorStream(true)
+        .apply { environment().run { clear(); putAll(parameters.environment.get()) } }
+        .start()
+}
+
+val testServerHelper = gradle.sharedServices.registerIfAbsent("testServerHelper", TestServerHelper::class) {
+    parameters {
+        source = rootProject.layout.projectDirectory.dir("testserver")
+        backend = rootProject.layout.projectDirectory
+            .dir(providers.gradleProperty("backendDir").orElse("../relay-pilot-backend"))
+        adb = androidComponents.sdkComponents.adb
+        binary = layout.buildDirectory.file("testserver/testserver")
+        environment = providers.environmentVariablesPrefixedBy("")
+    }
+}
+
+tasks.named { it == "connectedDebugAndroidTest" }.configureEach {
+    usesService(testServerHelper)
+    doFirst { testServerHelper.get().start() }
 }
