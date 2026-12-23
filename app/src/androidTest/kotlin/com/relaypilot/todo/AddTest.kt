@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
@@ -224,33 +226,62 @@ class AddTest {
     fun testAC11TurningThePhoneKeepsEverything() {
         val running = server.start(count = true)
         running.add("Buy milk")
-        // Unfreezing turns the phone back, but it can leave the last rotation in this setting.
-        restoring("system user_rotation") {
-            try {
+        turning {
+            launchApp(running.url).use { app ->
+                compose.waitForText("Buy milk")
+                compose.field().performTextInput("a".repeat(201))
+                compose.addButton().performClick()
+                compose.waitForText(REFUSED)
+                fun assertEverythingIsThere() {
+                    compose.onNodeWithText("Buy milk").assertIsDisplayed()
+                    compose.field().assertIsDisplayed().assertTextEquals("a".repeat(201))
+                    compose.onNodeWithText(REFUSED).assertIsDisplayed()
+                }
+                turn(UiAutomation.ROTATION_FREEZE_90)
+                app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
+                assertEverythingIsThere()
+
+                turn(UiAutomation.ROTATION_FREEZE_0)
+                app.waitForOrientation(Configuration.ORIENTATION_PORTRAIT)
+                assertEverythingIsThere()
+                assertEquals(1, running.count("GET /todos"))
+                // Only the picture waits for the end of the phone's turning animation.
+                Thread.sleep(1_000)
+                takeScreenshot().writeToTestStorage("qa-AC11")
+            }
+        }
+    }
+
+    @Test
+    fun testInLandscapeTheFieldStaysAboveTheKeyboard() {
+        val running = server.start()
+        running.add("Buy milk")
+        restoring("secure show_ime_with_hard_keyboard") { setting ->
+            shell("settings put $setting 1")
+            turning {
                 launchApp(running.url).use { app ->
-                    compose.waitForText("Buy milk")
-                    compose.field().performTextInput("a".repeat(201))
-                    compose.addButton().performClick()
-                    compose.waitForText(REFUSED)
-                    fun assertEverythingIsThere() {
-                        compose.onNodeWithText("Buy milk").assertIsDisplayed()
-                        compose.field().assertIsDisplayed().assertTextEquals("a".repeat(201))
-                        compose.onNodeWithText(REFUSED).assertIsDisplayed()
-                    }
                     turn(UiAutomation.ROTATION_FREEZE_90)
                     app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
-                    assertEverythingIsThere()
+                    compose.waitForText("Buy milk")
 
-                    turn(UiAutomation.ROTATION_FREEZE_0)
-                    app.waitForOrientation(Configuration.ORIENTATION_PORTRAIT)
-                    assertEverythingIsThere()
-                    assertEquals(1, running.count("GET /todos"))
-                    // Only the picture waits for the end of the phone's turning animation.
-                    Thread.sleep(1_000)
-                    takeScreenshot().writeToTestStorage("qa-AC11")
+                    compose.field().performClick()
+                    compose.waitUntil("the keyboard is open", timeoutMillis = 10_000) { app.keyboardTop() != null }
+                    val keyboardTop = checkNotNull(app.keyboardTop())
+                    // The keyboard slides in, and the field moves with it.
+                    compose.waitUntil("the field is above the keyboard", timeoutMillis = 10_000) {
+                        compose.field().bottom() <= keyboardTop
+                    }
+                    assertTrue("Add is behind the keyboard", compose.addButton().bottom() <= keyboardTop)
+
+                    // Slowly, because a fling would move the row out at the top.
+                    compose.onRoot().performTouchInput {
+                        swipeUp(startY = keyboardTop - 1f, endY = keyboardTop - 100.dp.toPx(), durationMillis = 1_000)
+                    }
+                    val row = compose.onNodeWithTag("task").assertIsDisplayed()
+                    assertTrue("the row is behind the keyboard", row.bottom() <= keyboardTop)
+                    val node = row.fetchSemanticsNode()
+                    assertEquals("the row is cut off", node.size.height.toFloat(), node.boundsInRoot.height)
                 }
-            } finally {
-                turn(UiAutomation.ROTATION_UNFREEZE)
             }
         }
     }
@@ -286,6 +317,18 @@ class AddTest {
             test(setting)
         } finally {
             shell(if (old == "null") "settings delete $setting" else "settings put $setting $old")
+        }
+    }
+
+    /** Runs [test], which may [turn] the phone, and turns the phone back, also when the test fails. */
+    private fun turning(test: () -> Unit) {
+        // Unfreezing turns the phone back, but it can leave the last rotation in this setting.
+        restoring("system user_rotation") {
+            try {
+                test()
+            } finally {
+                turn(UiAutomation.ROTATION_UNFREEZE)
+            }
         }
     }
 

@@ -41,28 +41,34 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
 
 @Composable
 fun TodoScreen(model: TodoViewModel) {
-    Column(
+    TopAndRest(
         Modifier
             .fillMaxSize()
             .background(TodoColors.Background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-    ) {
-        Text(
-            "To-do",
-            Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp),
-            style = TodoText.Title,
-        )
-        AddTask(model.draft, model.message, model::edit, model::add)
-        Box(Modifier.fillMaxSize().imePadding()) {
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
+        top = {
+            Text(
+                "To-do",
+                Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp),
+                style = TodoText.Title,
+            )
+            AddTask(model.draft, model.message, model::edit, model::add)
+        },
+        rest = {
             when (val list = model.list) {
                 ListState.Loading -> InTheMiddle {
                     CircularProgressIndicator(Modifier.size(32.dp), TodoColors.Accent, strokeWidth = 3.dp)
@@ -75,6 +81,31 @@ fun TodoScreen(model: TodoViewModel) {
                     }
                 ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
             }
+        },
+    )
+}
+
+/**
+ * Puts [rest] below [top]. [rest] fills what is left of the minimum height, but is never lower than 160 dp:
+ * in landscape the open keyboard leaves almost no space, and then the whole screen scrolls.
+ */
+@Composable
+private fun TopAndRest(modifier: Modifier, top: @Composable () -> Unit, rest: @Composable () -> Unit) {
+    Layout(
+        content = {
+            Column { top() }
+            Box { rest() }
+        },
+        modifier,
+    ) { (topPart, restPart), constraints ->
+        val width = constraints.maxWidth
+        val above = topPart.measure(Constraints.fixedWidth(width))
+        val below = restPart.measure(
+            Constraints.fixed(width, max(constraints.minHeight - above.height, 160.dp.roundToPx())),
+        )
+        layout(width, above.height + below.height) {
+            above.place(0, 0)
+            below.place(0, above.height)
         }
     }
 }
