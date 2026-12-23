@@ -5,6 +5,7 @@ import android.content.res.Resources
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
+import android.os.Build
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -440,11 +441,14 @@ class LookTest {
     private fun withNightMode(mode: String, test: () -> Unit) {
         // The answer is like "Night mode: no".
         val old = shell("cmd uimode night").substringAfter(": ")
+        // On Android 10 only root may set the mode.
+        val root = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) "su root " else ""
+        fun set(mode: String) = shell("${root}cmd uimode night $mode")
         try {
-            shell("cmd uimode night $mode")
+            set(mode)
             test()
         } finally {
-            shell("cmd uimode night $old")
+            set(old)
         }
     }
 }
