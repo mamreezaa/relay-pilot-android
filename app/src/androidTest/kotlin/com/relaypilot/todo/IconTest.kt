@@ -14,6 +14,7 @@ import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.TimeoutException
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,14 +49,14 @@ class IconTest {
         val masked = draw(icon.background, icon.foreground, mask = round)
         assertEquals("a round icon cuts the tick", whole.whitePixels(), masked.whitePixels())
 
-        try {
-            val area = Rect().also { showInAllApps("To-do").getBoundsInScreen(it) }
+        // `use` goes home in the end too. When both fail, it reports the test's failure and not the way home's.
+        AutoCloseable { goHome() }.use {
+            goHome()
+            val area = showInAllApps("To-do")
             val screen = takeScreenshot()
             screen.writeToTestStorage("qa-AC37")
             val shown = Bitmap.createBitmap(screen, area.left, area.top, area.width(), area.height()).pixels()
             assertTrue("the list shows another icon", Blue in shown && Color.WHITE in shown)
-        } finally {
-            shell("input keyevent KEYCODE_HOME")
         }
     }
 
@@ -91,25 +92,60 @@ class IconTest {
 
     private fun Bitmap.whitePixels() = pixels().count { it == Color.WHITE }
 
-    /** Opens the phone's list of all apps and scrolls until the app [name] is completely in view. */
-    private fun showInAllApps(name: String): AccessibilityNodeInfo {
+    /** Shows the home screen and waits until it is in front, without the list of all apps. */
+    private fun goHome() {
+        // Asked in the shell, because the app itself may not see the launcher. The last line is "package/activity".
+        val launcher = shell("cmd package resolve-activity --brief -a ${Intent.ACTION_MAIN} -c ${Intent.CATEGORY_HOME}")
+            .lines().last().substringBefore('/')
         shell("input keyevent KEYCODE_HOME")
-        val (width, height) = takeScreenshot().run { width to height }
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (automation.rootInActiveWindow?.packageName != launcher || listOfAllApps() != null) {
+            val inFront = automation.rootInActiveWindow?.packageName
+            assertTrue("no home screen or its list stays open, in front: $inFront", SystemClock.uptimeMillis() < end)
+            SystemClock.sleep(100)
+        }
+    }
+
+    /** Opens the phone's list of all apps, scrolls until the app [name] is whole in view, and returns its place. */
+    private fun showInAllApps(name: String): Rect {
         val end = SystemClock.uptimeMillis() + 60_000
         while (SystemClock.uptimeMillis() < end) {
-            // The first swipe opens the list, the next ones scroll it. After a shorter one it can close again.
-            shell("input swipe ${width / 2} ${height * 8 / 10} ${width / 2} ${height / 10} 1000")
-            automation.waitForIdle(500, 10_000)
-            val nodes = automation.rootInActiveWindow?.withDescendants().orEmpty()
-            nodes.firstOrNull { it.text?.toString() == name && it.isInViewInAList() }?.let { return it }
+            val list = listOfAllApps()
+            if (list == null) {
+                // After a shorter swipe the list can close again.
+                automation.rootInActiveWindow?.bounds()?.swipeUp(from = 0.8f, to = 0.1f)
+            } else {
+                val area = list.bounds()
+                // Only the list's own entries, not the row of suggested apps. A cut entry ends at the list's edge.
+                list.children().filter { it.text?.toString() == name }.map { it.bounds() }
+                    .firstOrNull { it.top > area.top && it.bottom < area.bottom }?.let { return it }
+                // Short and slow, so that no entry is jumped over.
+                area.swipeUp(from = 0.75f, to = 0.5f)
+            }
+            try {
+                automation.waitForIdle(500, 5_000)
+            } catch (_: TimeoutException) {
+                // The phone isn't quiet. Look all the same, until the time is up.
+            }
         }
         throw AssertionError("\"$name\" isn't in the list of all apps of ${automation.rootInActiveWindow?.packageName}")
     }
 
-    /** Not in the row of suggested apps, which is no list, and not cut off: then it would end where the list ends. */
-    private fun AccessibilityNodeInfo.isInViewInAList(): Boolean {
-        val list = parent?.takeIf { it.collectionInfo != null } ?: return false
-        val bottom = Rect().also { getBoundsInScreen(it) }.bottom
-        return isVisibleToUser && bottom < Rect().also { list.getBoundsInScreen(it) }.bottom
+    /** The list of all apps, if it is open. The home screen has lists too, but only low ones. */
+    private fun listOfAllApps(): AccessibilityNodeInfo? {
+        val root = automation.rootInActiveWindow ?: return null
+        return root.withDescendants().firstOrNull {
+            it.collectionInfo != null && it.isVisibleToUser && it.bounds().height() > root.bounds().height() / 2
+        }
+    }
+
+    private fun AccessibilityNodeInfo.children() = (0 until childCount).mapNotNull { getChild(it) }
+
+    private fun AccessibilityNodeInfo.bounds() = Rect().also { getBoundsInScreen(it) }
+
+    /** Swipes within one second between two heights of this area, given as parts of it. */
+    private fun Rect.swipeUp(from: Float, to: Float) {
+        fun y(part: Float) = top + (height() * part).toInt()
+        shell("input swipe ${centerX()} ${y(from)} ${centerX()} ${y(to)} 1000")
     }
 }
