@@ -60,6 +60,7 @@ Keep this order: each run replaces the pictures of the one before. They are in `
 - The backend folder is expected at `../relay-pilot-backend`. For another place add `-PbackendDir=<folder>`; a relative path starts at this repo's folder. The folder is only read.
 - With more than one device, name the one to test on: `ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest`. `adb devices` lists them.
 - For a single class add `-Pandroid.testInstrumentationRunnerArguments.class=com.relaypilot.todo.TestServerTest`.
+- The Android 10 emulator needs an image without Google Play, such as `google_apis`: the test for AC30 turns on dark mode as root there.
 
 To test several Android versions, start an emulator for each and name them all:
 
