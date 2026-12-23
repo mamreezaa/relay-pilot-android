@@ -29,6 +29,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["serverUrl"] = serverUrl
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
@@ -45,6 +46,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Android's own org.json only throws in unit tests.
+    testImplementation("org.json:json:20260814")
 
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
