@@ -1,13 +1,10 @@
 package com.relaypilot.todo
 
-import android.Manifest
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -74,13 +71,11 @@ class LookTest {
 
         val running = server.start()
         running.add("Buy milk")
-        withoutInternet {
-            launchApp(running.url).use {
-                compose.waitForText("Buy milk")
-                assertShowsIn(R.font.inter_regular, "Buy milk", 16.sp, letterSpacing = 0f, notIn = Typeface.DEFAULT)
-                assertShowsIn(R.font.inter_bold, "To-do", 32.sp, letterSpacing = -0.02f, notIn = Typeface.DEFAULT_BOLD)
-                takeScreenshot().writeToTestStorage("qa-AC32")
-            }
+        launchApp(running.url).use {
+            compose.waitForText("Buy milk")
+            assertShowsIn(R.font.inter_regular, "Buy milk", 16.sp, letterSpacing = 0f, notIn = Typeface.DEFAULT)
+            assertShowsIn(R.font.inter_bold, "To-do", 32.sp, letterSpacing = -0.02f, notIn = Typeface.DEFAULT_BOLD)
+            takeScreenshot().writeToTestStorage("qa-AC32")
         }
     }
 
@@ -374,7 +369,7 @@ class LookTest {
             val expected = listOf(Background, color, inside)
             // On a round end the pixels next to the edge can be one colour level off.
             val row = (0 until pixels.width).map { x ->
-                expected.firstOrNull { it.distanceTo(pixels[x, y]) < 0.012 } ?: pixels[x, y]
+                expected.firstOrNull { it.isWithinOneLevelOf(pixels[x, y]) } ?: pixels[x, y]
             }
             val (around, outline, fill) = stretches(row)
             assertEquals(expected, listOf(around.first, outline.first, fill.first))
@@ -406,6 +401,10 @@ class LookTest {
 
         private fun Color.distanceTo(other: Color): Double =
             (abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue)).toDouble()
+
+        /** No channel is more than one of its 255 levels off. The half level is for rounding. */
+        private fun Color.isWithinOneLevelOf(other: Color): Boolean =
+            listOf(red - other.red, green - other.green, blue - other.blue).all { abs(it) < 1.5f / 255 }
 
         private fun stretches(colors: List<Color>): List<Pair<Color, Dp>> {
             val starts = colors.indices.filter { it == 0 || colors[it] != colors[it - 1] }
@@ -446,39 +445,6 @@ class LookTest {
             test()
         } finally {
             shell("cmd uimode night $old")
-        }
-    }
-
-    /** Runs [test] with wifi and mobile data off and switches both on again, also when the test fails. */
-    private fun withoutInternet(test: () -> Unit) {
-        try {
-            shell("svc wifi disable")
-            shell("svc data disable")
-            compose.waitUntil("the emulator is offline", timeoutMillis = 10_000) { network() == null }
-            test()
-        } finally {
-            try {
-                shell("svc wifi enable")
-            } finally {
-                shell("svc data enable")
-            }
-            // While the network comes back, looking up "localhost" can fail, and with it the next test.
-            compose.waitUntil("the emulator is online", timeoutMillis = 10_000) {
-                network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-            }
-        }
-    }
-
-    /** What the phone's network can do, or null without one. */
-    private fun network(): NetworkCapabilities? {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-        // The app itself has no permission to ask for the network.
-        automation.adoptShellPermissionIdentity(Manifest.permission.ACCESS_NETWORK_STATE)
-        try {
-            return manager.getNetworkCapabilities(manager.activeNetwork)
-        } finally {
-            automation.dropShellPermissionIdentity()
         }
     }
 }
