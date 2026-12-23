@@ -66,7 +66,7 @@ class AddTest {
             compose.addButton().performClick()
             waitForRows("Buy milk", "Oat milk")
             compose.onNode(hasContentDescriptionExactly("Open") and hasAnySibling(hasText("Oat milk"))).assertIsDisplayed()
-            assertFieldIsEmpty()
+            compose.assertFieldIsEmpty()
             assertEquals(listOf("Buy milk", "Oat milk"), running.titles())
             takeScreenshot().writeToTestStorage("qa-AC12")
         }
@@ -81,7 +81,7 @@ class AddTest {
             compose.field().performTextInput("Oat milk")
             compose.field().performImeAction()
             waitForRows("Buy milk", "Oat milk")
-            assertFieldIsEmpty()
+            compose.assertFieldIsEmpty()
             takeScreenshot().writeToTestStorage("qa-AC13")
         }
     }
@@ -312,11 +312,6 @@ class AddTest {
     private fun waitForRows(vararg titles: String) {
         compose.waitUntil(timeoutMillis = 10_000) { compose.rows().size == titles.size }
         assertEquals(titles.toList(), compose.rows())
-    }
-
-    /** No typed text, and the placeholder shows. */
-    private fun assertFieldIsEmpty() {
-        compose.field().assertTextEquals("New task", "")
     }
 
     /** Runs [test] and puts the old value of the [setting] back, also when the test fails. */

@@ -347,6 +347,31 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `AC23 a task added after a failed load brings up the whole list`() {
+        var loads = 0
+        val model = model(
+            load = { if (++loads == 1) throw IOException("no connection") else listOf(buyMilk, oatMilk) },
+            add = { oatMilk },
+        )
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+        assertEquals(TextFieldValue(), model.draft)
+        assertNull(model.message)
+        assertEquals(2, loads)
+    }
+
+    @Test
+    fun `AC24 when the load after an add fails the field is empty`() {
+        val model = model(load = { throw IOException("no connection") }, add = { oatMilk })
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        assertEquals(ListState.Failed, model.list)
+        assertEquals(TextFieldValue(), model.draft)
+        assertNull(model.message)
+    }
+
+    @Test
     fun `AC34 the list scrolls to the end once per added task`() {
         var failure: Exception? = null
         val model = loadedModel {
