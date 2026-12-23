@@ -3,7 +3,6 @@ package com.relaypilot.todo
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -28,11 +27,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -253,11 +250,7 @@ class ListTest {
     private fun circle(title: String, state: String): SemanticsNodeInteraction =
         compose.onNode(hasContentDescriptionExactly(state) and hasAnySibling(hasText(title)))
 
-    private fun titleStyle(title: String): TextStyle {
-        val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(title).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
-        return results.single().layoutInput.style
-    }
+    private fun titleStyle(title: String): TextStyle = compose.textLayout(title).layoutInput.style
 
     /** The colours in the node's picture, or only in the [middle] half of its width and height. */
     private fun SemanticsNodeInteraction.pixels(middle: Boolean = false): Set<Color> {

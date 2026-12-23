@@ -2,7 +2,6 @@ package com.relaypilot.todo
 
 import android.app.UiAutomation
 import android.content.res.Configuration
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -37,7 +36,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,8 +43,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val REFUSED = "title must be 1-200 characters"
-
-private val automation: UiAutomation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
 @RunWith(AndroidJUnit4::class)
 class AddTest {
@@ -314,16 +310,6 @@ class AddTest {
         assertEquals(titles.toList(), compose.rows())
     }
 
-    /** Runs [test] and puts the old value of the [setting] back, also when the test fails. */
-    private fun restoring(setting: String, test: (setting: String) -> Unit) {
-        val old = shell("settings get $setting")
-        try {
-            test(setting)
-        } finally {
-            shell(if (old == "null") "settings delete $setting" else "settings put $setting $old")
-        }
-    }
-
     /** Runs [test], which may [turn] the phone, and turns the phone back, also when the test fails. */
     private fun turning(test: () -> Unit) {
         // Unfreezing turns the phone back, but it switches auto-rotate on and can leave the last rotation in user_rotation.
@@ -363,11 +349,6 @@ class AddTest {
             }
         }
     }
-
-    /** Runs [command] on the emulator and waits for its end. */
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
-            .bufferedReader().use { it.readText().trim() }
 
     private fun turn(rotation: Int) = assertTrue("can't turn the emulator", automation.setRotation(rotation))
 

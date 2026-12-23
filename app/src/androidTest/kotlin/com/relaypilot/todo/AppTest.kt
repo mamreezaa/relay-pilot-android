@@ -1,6 +1,9 @@
 package com.relaypilot.todo
 
+import android.app.UiAutomation
 import android.content.Intent
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,11 +15,16 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
 
 /** Opens the app. Without a [serverUrl] it uses the address it was built with. */
 fun launchApp(serverUrl: String?): ActivityScenario<MainActivity> {
@@ -61,4 +69,28 @@ fun ActivityScenario<MainActivity>.topOf(type: Int): Int? {
         if (insets.isVisible(type)) top = window.height - insets.getInsets(type).bottom
     }
     return top
+}
+
+/** How the [text] is laid out on the screen. */
+fun ComposeTestRule.textLayout(text: String): TextLayoutResult {
+    val results = mutableListOf<TextLayoutResult>()
+    onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+    return results.single()
+}
+
+val automation: UiAutomation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+/** Runs [command] on the emulator and waits for its end. */
+fun shell(command: String): String =
+    ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+        .bufferedReader().use { it.readText().trim() }
+
+/** Runs [test] and puts the old value of the [setting] back, also when the test fails. */
+fun restoring(setting: String, test: (setting: String) -> Unit) {
+    val old = shell("settings get $setting")
+    try {
+        test(setting)
+    } finally {
+        shell(if (old == "null") "settings delete $setting" else "settings put $setting $old")
+    }
 }
