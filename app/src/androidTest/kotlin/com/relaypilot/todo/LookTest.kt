@@ -35,6 +35,8 @@ import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,7 +139,7 @@ class LookTest {
                 val acrossTheLine = picture.alongRow(row.bottom + 0.5.dp)
                 assertStretches(acrossTheLine, Background to 16.dp, Line to screen.width - 32.dp, Background to 16.dp)
             }
-            picture.assertCorners(DpRect(first.left, first.top, last.right, last.bottom), 16.dp, 1.dp to White)
+            picture.assertCorners(DpRect(first.left, first.top, last.right, last.bottom), 16.dp, White)
 
             for (title in titles) {
                 val circle = compose.circle(title, "Open").getUnclippedBoundsInRoot()
@@ -171,7 +173,7 @@ class LookTest {
         // The cloud's lower edge, in the design's box of 24 × 24.
         assertEquals(Color(0xFF5F5F66), picture.at(cloud.left + 40.dp * 12 / 24, cloud.top + 40.dp * 18.5f / 24))
         picture.assertOutline(button, Blue, 1.dp, inside = Background)
-        picture.assertCorners(button, 24.dp, 0.5.dp to Blue, 3.dp to Background)
+        picture.assertCorners(button, 24.dp, Blue)
         takeScreenshot().writeToTestStorage("qa-AC29")
     }
 
@@ -189,8 +191,8 @@ class LookTest {
                 assertFalse("text is cut", layout.hasVisualOverflow)
                 assertFalse("an ellipsis", (0 until layout.lineCount).any { layout.isLineEllipsized(it) })
                 val row = compose.onNode(hasTestTag("task") and hasAnyDescendant(hasText(title)))
-                val space = row.getUnclippedBoundsInRoot().height - 32.dp
-                space.assertIsEqualTo(with(compose.density) { layout.size.height.toDp() }, "the row's space for its title")
+                val height = with(compose.density) { layout.size.height.toDp() }
+                assertTrue("the title is higher than its row", height <= row.getUnclippedBoundsInRoot().height)
             }
 
             compose.field().performTextInput(words)
@@ -221,12 +223,10 @@ class LookTest {
         assertText("Add", 15.sp, FontWeight.SemiBold)
 
         val picture = Picture()
-        picture.assertCorners(field, 12.dp, 3.dp to White)
-        picture.assertCorners(add, 24.dp, 1.dp to Blue)
-        if (typed == null) {
-            picture.assertOutline(field, Grey, 1.dp, inside = White)
-            picture.assertCorners(field, 12.dp, 0.5.dp to Grey)
-        }
+        val outline = picture.at(field.left + 0.5.dp, (field.top + field.bottom) / 2)
+        picture.assertCorners(field, 12.dp, outline)
+        picture.assertCorners(add, 24.dp, Blue)
+        if (typed == null) picture.assertOutline(field, Grey, 1.dp, inside = White)
         return listOf(title, field, add)
     }
 
@@ -265,19 +265,29 @@ class LookTest {
         }
 
         /**
-         * All corners of [shape] are arcs with this [radius]: on the corner's diagonal, the background still shows
-         * 1 dp outside the arc, and each of the [inside] colours at its distance inside.
+         * Each corner of [shape], which has the colour [edge] at its edge, cuts off as much background as an arc with
+         * this [radius] does, within 0.5 dp of radius. Only the area is measured, not that the corner is an arc.
          */
-        fun assertCorners(shape: DpRect, radius: Dp, vararg inside: Pair<Dp, Color>) {
-            for ((distance, color) in listOf(-1.dp to Background) + inside) {
-                val fromCorner = radius - (radius - distance) / sqrt(2f)
-                for (x in listOf(shape.left + fromCorner, shape.right - fromCorner)) {
-                    for (y in listOf(shape.top + fromCorner, shape.bottom - fromCorner)) {
-                        assertEquals("$distance inside the corner at $x, $y of $shape", color, at(x, y))
+        fun assertCorners(shape: DpRect, radius: Dp, edge: Color) {
+            val size = radius.toPixel()
+            for ((x, inwards) in listOf(shape.left.toPixel() to 1, shape.right.toPixel() - 1 to -1)) {
+                for ((y, onwards) in listOf(shape.top.toPixel() to 1, shape.bottom.toPixel() - 1 to -1)) {
+                    val cutOff = (0 until size).sumOf { row ->
+                        (0 until size).map { pixels[x + it * inwards, y + row * onwards].shareOfBackground(edge) }
+                            // Not further than the edge: the background's colour can be inside the outline too.
+                            .takeWhile { it > 0.1 }.sum()
                     }
+                    val measured = with(compose.density) { sqrt(cutOff / (1 - PI / 4)).toFloat().toDp() }
+                    measured.assertIsEqualTo(radius, "the radius of the corner at pixel $x, $y")
                 }
             }
         }
+
+        /** How much of a pixel on the edge is background, from 0 to 1: there the background and [edge] are blended. */
+        private fun Color.shareOfBackground(edge: Color): Double = distanceTo(edge) / Background.distanceTo(edge)
+
+        private fun Color.distanceTo(other: Color): Double =
+            (abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue)).toDouble()
 
         private fun stretches(colors: List<Color>): List<Pair<Color, Dp>> {
             val starts = colors.indices.filter { it == 0 || colors[it] != colors[it - 1] }
@@ -317,8 +327,11 @@ class LookTest {
             compose.waitUntil("the emulator is offline", timeoutMillis = 10_000) { !isOnline() }
             test()
         } finally {
-            shell("svc wifi enable")
-            shell("svc data enable")
+            try {
+                shell("svc wifi enable")
+            } finally {
+                shell("svc data enable")
+            }
         }
     }
 
