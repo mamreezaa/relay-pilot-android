@@ -73,11 +73,11 @@ private fun Field(
                     .heightIn(min = 56.dp)
                     .background(TodoColors.Card, shape)
                     .border(outline, if (hasError) TodoColors.Error else TodoColors.Outline, shape)
-                    // The design's 14 start inside the outline.
-                    .padding(horizontal = outline + 14.dp),
+                    // The design's 14 inside the thin outline. The same with the thick one, so that the text doesn't move.
+                    .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (draft.text.isEmpty()) Text("New task", style = TodoText.Field.copy(color = TodoColors.Placeholder))
+                if (draft.text.isEmpty()) Text("New task", style = TodoText.Placeholder)
                 text()
             }
         },

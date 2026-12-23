@@ -43,6 +43,7 @@ object TodoText {
     )
     val TaskDone = Task.copy(color = TodoColors.TextDone, textDecoration = TextDecoration.LineThrough)
     val Field = TextStyle(color = TodoColors.Text, fontSize = 16.sp)
+    val Placeholder = Field.copy(color = TodoColors.Placeholder)
     val Button = TextStyle(color = TodoColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     val Message = TextStyle(
         color = TodoColors.Error,
