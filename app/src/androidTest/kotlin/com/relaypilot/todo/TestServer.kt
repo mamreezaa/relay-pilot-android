@@ -1,7 +1,7 @@
 package com.relaypilot.todo
 
 import android.net.Uri
-import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -51,7 +51,7 @@ class TestServer : ExternalResource() {
 private fun askHelper(method: String, path: String): String =
     try {
         request(method, HELPER + path)
-    } catch (e: IOException) {
+    } catch (e: ConnectException) {
         throw AssertionError(
             "The test server helper can't be reached at $HELPER. " +
                 "`./gradlew connectedDebugAndroidTest` starts it, see the README.",
@@ -65,7 +65,8 @@ private fun request(method: String, url: String, body: String? = null): String {
     // The server behind a port changes, so no connection may be used twice.
     connection.setRequestProperty("Connection", "close")
     connection.connectTimeout = 5_000
-    connection.readTimeout = 30_000
+    // Longer than the helper's own time limits together, so that its message arrives.
+    connection.readTimeout = 60_000
     if (body != null) {
         connection.doOutput = true
         connection.outputStream.use { it.write(body.toByteArray()) }

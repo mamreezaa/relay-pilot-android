@@ -108,9 +108,10 @@ class ListTest {
         val running = server.start()
         running.add("Buy milk")
         running.add("Eggs", groupId = running.addGroup("Groceries"))
+        running.add("Call mum")
         launchApp(running.url).use {
             compose.waitForText("Buy milk")
-            assertEquals(listOf("Buy milk", "Eggs"), compose.rows())
+            assertEquals(listOf("Buy milk", "Eggs", "Call mum"), compose.rows())
             compose.onAllNodes(hasText("Groceries", substring = true)).assertCountEquals(0)
             takeScreenshot().writeToTestStorage("qa-AC6")
         }
@@ -122,19 +123,24 @@ class ListTest {
         running.add("Buy milk")
         launchApp(running.url).use {
             compose.waitForText("Buy milk")
-            circle("Buy milk", "Open").performTouchInput { click() }
-            compose.onNodeWithText("Buy milk").performTouchInput { click() }
-            compose.waitForIdle()
-            // Being idle doesn't include requests, so one that a tap sends by mistake gets time to arrive.
-            Thread.sleep(1_000)
+            // Checked after each tap, because a second one could undo what the first did.
+            fun tapDoesNothing(node: SemanticsNodeInteraction) {
+                node.performTouchInput { click() }
+                compose.waitForIdle()
+                // Being idle doesn't include requests, so one that a tap sends by mistake gets time to arrive.
+                Thread.sleep(1_000)
 
-            circle("Buy milk", "Open").assertIsDisplayed()
-            assertNotEquals(TextDecoration.LineThrough, titleStyle("Buy milk").textDecoration)
+                circle("Buy milk", "Open").assertIsDisplayed()
+                assertNotEquals(TextDecoration.LineThrough, titleStyle("Buy milk").textDecoration)
+                val todos = running.todos()
+                assertTrue(todos, "\"done\":false" in todos)
+                assertFalse(todos, "\"done\":true" in todos)
+            }
+            tapDoesNothing(circle("Buy milk", "Open"))
+            tapDoesNothing(compose.onNodeWithText("Buy milk"))
+
             val row = hasTestTag("task")
             compose.onAllNodes(hasClickAction() and (row or hasAnyAncestor(row))).assertCountEquals(0)
-            val todos = running.todos()
-            assertTrue(todos, "\"done\":false" in todos)
-            assertFalse(todos, "\"done\":true" in todos)
             takeScreenshot().writeToTestStorage("qa-AC7")
         }
     }

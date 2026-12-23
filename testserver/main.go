@@ -121,9 +121,11 @@ func (h *helper) start(r *http.Request) (string, error) {
 	s, err := launch(h.ctx, h.binary)
 	if err != nil {
 		// Another process may have taken the free port first; a second try gets a new one.
-		if s, err = launch(h.ctx, h.binary); err != nil {
-			return "", err
+		var second error
+		if s, second = launch(h.ctx, h.binary); second != nil {
+			return "", errors.Join(err, second)
 		}
+		err = nil
 	}
 	target := "tcp:" + s.port
 	if r.FormValue("count") == "true" {
