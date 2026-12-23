@@ -15,7 +15,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -204,6 +206,7 @@ class TodoViewModelTest {
         answers[1].complete(listOf(buyMilk, oatMilk))
         main.scheduler.advanceUntilIdle()
         assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+        assertTrue(model.scrollToEnd)
     }
 
     @Test
@@ -248,6 +251,26 @@ class TodoViewModelTest {
             assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
             assertEquals(2, loads)
         }
+    }
+
+    @Test
+    fun `AC34 the list scrolls to the end once per added task`() {
+        var failure: Exception? = null
+        val model = loadedModel {
+            failure?.let { throw it }
+            oatMilk
+        }
+        assertFalse(model.scrollToEnd)
+
+        model.addAndWait("Oat milk")
+        assertTrue(model.scrollToEnd)
+
+        model.scrolledToEnd()
+        assertFalse(model.scrollToEnd)
+
+        failure = TitleRefused("title must be 1-200 characters")
+        model.addAndWait("a".repeat(201))
+        assertFalse(model.scrollToEnd)
     }
 
     @Test

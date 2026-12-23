@@ -34,6 +34,10 @@ class TodoViewModel(
     var message: String? by mutableStateOf(null)
         private set
 
+    /** A task was added, and the list hasn't scrolled to it yet. */
+    var scrollToEnd by mutableStateOf(false)
+        private set
+
     private var loading: Job? = null
     private var saving: Job? = null
     private val isSaving get() = saving?.isActive == true
@@ -60,6 +64,7 @@ class TodoViewModel(
                 val todo = addTodo(title)
                 draft = TextFieldValue()
                 message = null
+                scrollToEnd = true
                 if (before is ListState.Loaded) list = ListState.Loaded(before.todos + todo) else load()
             } catch (e: CancellationException) {
                 throw e
@@ -69,6 +74,10 @@ class TodoViewModel(
                 message = CANT_REACH
             }
         }
+    }
+
+    fun scrolledToEnd() {
+        scrollToEnd = false
     }
 
     private fun load() {

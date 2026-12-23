@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -22,9 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,20 +58,35 @@ fun TodoScreen(model: TodoViewModel) {
             style = TodoText.Title,
         )
         AddTask(model.draft, model.message, model::edit, model::add)
-        when (val list = model.list) {
-            ListState.Loading -> {}
-            is ListState.Loaded -> TaskList(list.todos)
-            ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
+        Box(Modifier.fillMaxSize().imePadding()) {
+            when (val list = model.list) {
+                ListState.Loading -> {}
+                is ListState.Loaded -> TaskList(list.todos, model.scrollToEnd, model::scrolledToEnd)
+                ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
+            }
         }
     }
 }
 
 /** The rows together look like one card, which scrolls as a whole. */
 @Composable
-private fun TaskList(todos: List<Todo>) {
-    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+private fun TaskList(todos: List<Todo>, scrollToEnd: Boolean, onScrolledToEnd: () -> Unit) {
+    val state = rememberLazyListState()
+    LaunchedEffect(scrollToEnd, todos.size) {
+        if (!scrollToEnd || todos.isEmpty()) return@LaunchedEffect
+        try {
+            state.scrollToItem(todos.lastIndex)
+        } finally {
+            // Also when a finger on the list stops the scrolling. It must not happen later, when the phone is turned.
+            onScrolledToEnd()
+        }
+    }
+    // The open keyboard covers the navigation bar.
+    val navigationBar =
+        WindowInsets.navigationBars.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
     LazyColumn(
         Modifier.fillMaxSize(),
+        state,
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp + navigationBar),
     ) {
         // No key: after a server restart a new task can have the id of a listed one, and a repeated key crashes.

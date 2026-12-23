@@ -1,17 +1,24 @@
 package com.relaypilot.todo
 
+import android.app.UiAutomation
+import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescriptionExactly
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,11 +27,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeUp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,6 +46,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val REFUSED = "title must be 1-200 characters"
+
+private val automation: UiAutomation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
 @RunWith(AndroidJUnit4::class)
 class AddTest {
@@ -155,6 +171,74 @@ class AddTest {
         }
     }
 
+    @Test
+    fun testAC34AnAddedTaskIsVisibleAboveTheKeyboard() {
+        val running = server.start()
+        for (n in 1..30) running.add("Task $n")
+        restoring("secure show_ime_with_hard_keyboard") { setting ->
+            // The emulator hides its keyboard when it has a hardware one, unless this setting is on.
+            shell("settings put $setting 1")
+            launchApp(running.url).use { app ->
+                compose.waitForText("Task 1")
+                val list = compose.onNode(hasScrollToNodeAction())
+                fun fixedParts() = listOf(compose.onNodeWithText("To-do"), compose.field(), compose.addButton())
+                    .map { it.getUnclippedBoundsInRoot() }
+                val before = fixedParts()
+                list.performTouchInput { swipeUp() }
+                compose.onAllNodesWithText("Task 1").assertCountEquals(0)
+                assertEquals(before, fixedParts())
+                list.performScrollToNode(hasText("Task 1"))
+
+                compose.field().performClick()
+                // The list ends at the keyboard once that has opened completely.
+                compose.waitUntil(timeoutMillis = 10_000) { app.keyboardTop()?.let { list.bottom() <= it } == true }
+                compose.field().performTextInput("Oat milk")
+                compose.addButton().performClick()
+                compose.waitUntil(timeoutMillis = 10_000) { "Oat milk" in compose.rows() }
+
+                val row = compose.onNode(hasTestTag("task") and hasAnyDescendant(hasText("Oat milk"))).assertIsDisplayed()
+                val keyboardTop = app.keyboardTop() ?: throw AssertionError("the keyboard is closed")
+                assertTrue("the row ends at ${row.bottom()}, the keyboard starts at $keyboardTop", row.bottom() <= keyboardTop)
+                takeScreenshot().writeToTestStorage("qa-AC34")
+            }
+        }
+    }
+
+    @Test
+    fun testAC11TurningThePhoneKeepsEverything() {
+        val running = server.start(count = true)
+        running.add("Buy milk")
+        // Unfreezing turns the phone back, but it can leave the last rotation in this setting.
+        restoring("system user_rotation") {
+            try {
+                launchApp(running.url).use { app ->
+                    compose.waitForText("Buy milk")
+                    compose.field().performTextInput("a".repeat(201))
+                    compose.addButton().performClick()
+                    compose.waitForText(REFUSED)
+                    fun assertEverythingIsThere() {
+                        compose.onNodeWithText("Buy milk").assertIsDisplayed()
+                        compose.field().assertIsDisplayed().assertTextEquals("a".repeat(201))
+                        compose.onNodeWithText(REFUSED).assertIsDisplayed()
+                    }
+                    turn(UiAutomation.ROTATION_FREEZE_90)
+                    app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
+                    assertEverythingIsThere()
+
+                    turn(UiAutomation.ROTATION_FREEZE_0)
+                    app.waitForOrientation(Configuration.ORIENTATION_PORTRAIT)
+                    assertEverythingIsThere()
+                    assertEquals(1, running.count("GET /todos"))
+                    // Only the picture waits for the end of the phone's turning animation.
+                    Thread.sleep(1_000)
+                    takeScreenshot().writeToTestStorage("qa-AC11")
+                }
+            } finally {
+                turn(UiAutomation.ROTATION_UNFREEZE)
+            }
+        }
+    }
+
     /** The new server counts its ids from the start, so the new task gets the id of the listed one. */
     @Test
     fun testAddingAfterAServerRestartShowsTheTask() {
@@ -185,6 +269,46 @@ class AddTest {
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
             .map { it.text }
             .toSet()
+
+    /** Runs [test] and puts the old value of the [setting] back, also when the test fails. */
+    private fun restoring(setting: String, test: (setting: String) -> Unit) {
+        val old = shell("settings get $setting")
+        try {
+            test(setting)
+        } finally {
+            shell(if (old == "null") "settings delete $setting" else "settings put $setting $old")
+        }
+    }
+
+    /** Runs [command] on the emulator and waits for its end. */
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+            .bufferedReader().use { it.readText().trim() }
+
+    private fun turn(rotation: Int) = assertTrue("can't turn the emulator", automation.setRotation(rotation))
+
+    private fun ActivityScenario<MainActivity>.waitForOrientation(orientation: Int) =
+        compose.waitUntil(timeoutMillis = 10_000) {
+            var now = Configuration.ORIENTATION_UNDEFINED
+            onActivity { now = it.resources.configuration.orientation }
+            now == orientation
+        }
+
+    /** The bottom edge in the window. Unlike the node's bounds, it doesn't stop where the node is cut off. */
+    private fun SemanticsNodeInteraction.bottom(): Float =
+        fetchSemanticsNode().run { positionInWindow.y + size.height }
+
+    /** The keyboard's top edge in the window, or null while the keyboard is closed. */
+    private fun ActivityScenario<MainActivity>.keyboardTop(): Int? {
+        var top: Int? = null
+        onActivity {
+            val window = it.window.decorView
+            val insets = checkNotNull(ViewCompat.getRootWindowInsets(window))
+            val keyboard = WindowInsetsCompat.Type.ime()
+            if (insets.isVisible(keyboard)) top = window.height - insets.getInsets(keyboard).bottom
+        }
+        return top
+    }
 
     private fun TestServer.Running.titles(): List<String> = parseTodos(todos()).map { it.title }
 }

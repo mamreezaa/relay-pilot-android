@@ -6,9 +6,11 @@
     <application
         android:label="To-do"
         android:theme="@style/AppTheme">
+        <!-- Android 10 tells the app the keyboard's height only with adjustResize. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
