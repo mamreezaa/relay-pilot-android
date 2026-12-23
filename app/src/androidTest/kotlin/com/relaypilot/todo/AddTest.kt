@@ -130,6 +130,7 @@ class AddTest {
     fun testAC16RepeatedTapsAddTheTaskOnce() {
         val running = server.start(slow = "POST /todos")
         launchApp(running.url).use {
+            compose.waitForText("Nothing to do. Add your first task.")
             compose.field().performTextInput("Oat milk")
             // From before the first tap, so that slow taps don't bring the end of the 2 seconds near the answer.
             val end = SystemClock.elapsedRealtime() + 2_000
@@ -139,6 +140,8 @@ class AddTest {
                 Thread.sleep(100)
             }
             takeScreenshot().writeToTestStorage("qa-AC16")
+            // The picture shows the wait only if the answer still isn't there.
+            assertEquals(emptyList<String>(), compose.rows())
 
             waitForRows("Oat milk")
             assertEquals(1, running.count("POST /todos"))
@@ -325,12 +328,14 @@ class AddTest {
 
     /** Runs [test], which may [turn] the phone, and turns the phone back, also when the test fails. */
     private fun turning(test: () -> Unit) {
-        // Unfreezing turns the phone back, but it can leave the last rotation in this setting.
-        restoring("system user_rotation") {
-            try {
-                test()
-            } finally {
-                turn(UiAutomation.ROTATION_UNFREEZE)
+        // Unfreezing turns the phone back, but it switches auto-rotate on and can leave the last rotation in user_rotation.
+        restoring("system accelerometer_rotation") {
+            restoring("system user_rotation") {
+                try {
+                    test()
+                } finally {
+                    turn(UiAutomation.ROTATION_UNFREEZE)
+                }
             }
         }
     }
