@@ -1,7 +1,10 @@
 package com.relaypilot.todo
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,9 +24,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -44,15 +53,19 @@ fun AddTask(draft: TextFieldValue, message: String?, onEdit: (TextFieldValue) ->
                 Text("Add", style = TodoText.Button)
             }
         }
-        if (message != null) {
-            val inView = remember { BringIntoViewRequester() }
-            // In landscape the message would appear behind the open keyboard.
-            LaunchedEffect(message) { inView.bringIntoView() }
-            Text(
-                message,
-                Modifier.bringIntoViewRequester(inView).padding(start = 14.dp, top = 6.dp, end = 14.dp),
-                style = TodoText.Message,
-            )
+        // Compose reports a change on the closest ancestor that merges its descendants. For the message that is this
+        // Box, so the Box is the live region.
+        Box(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            if (message != null) {
+                val inView = remember { BringIntoViewRequester() }
+                // In landscape the message would appear behind the open keyboard.
+                LaunchedEffect(message) { inView.bringIntoView() }
+                Text(
+                    message,
+                    Modifier.bringIntoViewRequester(inView).padding(start = 14.dp, top = 6.dp, end = 14.dp),
+                    style = TodoText.Message,
+                )
+            }
         }
     }
 }
@@ -68,27 +81,38 @@ private fun Field(
     modifier: Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val outline = if (hasError) 2.dp else 1.dp
+    val interactions = remember { MutableInteractionSource() }
+    val hasFocus by interactions.collectIsFocusedAsState()
+    val outline = when {
+        hasError -> BorderStroke(2.dp, TodoColors.Error)
+        hasFocus -> BorderStroke(2.dp, TodoColors.Accent)
+        else -> BorderStroke(1.dp, TodoColors.Outline)
+    }
     BasicTextField(
         value = draft,
         onValueChange = onEdit,
-        modifier = modifier,
+        // Not a content description: Android can read that out in place of the typed text.
+        modifier = modifier.semantics { hintText = "New task" },
         textStyle = TodoText.Field,
         // With an action of its own, Done doesn't close the keyboard.
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onAdd() }),
         singleLine = true,
+        interactionSource = interactions,
         decorationBox = { text ->
             Box(
                 Modifier
                     .heightIn(min = 56.dp)
                     .background(TodoColors.Card, shape)
-                    .border(outline, if (hasError) TodoColors.Error else TodoColors.Outline, shape)
+                    .border(outline, shape)
                     // The design's 14 inside the thin outline. The same with the thick one, so that the text doesn't move.
                     .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (draft.text.isEmpty()) Text("New task", style = TodoText.Placeholder)
+                if (draft.text.isEmpty()) {
+                    // Screen readers already get the hint, and would say the name twice.
+                    Text("New task", Modifier.semantics { hideFromAccessibility() }, style = TodoText.Placeholder)
+                }
                 text()
             }
         },

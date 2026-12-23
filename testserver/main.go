@@ -121,13 +121,13 @@ func (h *helper) start(r *http.Request) (string, error) {
 		return "", err
 	}
 	s, err := launch(h.ctx, h.binary)
-	if err != nil {
-		// Another process may have taken the free port first; a second try gets a new one.
-		var second error
-		if s, second = launch(h.ctx, h.binary); second != nil {
-			return "", errors.Join(err, second)
+	for try := 1; err != nil; try++ {
+		// Only a lost port is worth another try, which gets a new one. It fails at once, so the tries don't add up
+		// to more than the tests wait for.
+		if !errors.Is(err, errPortTaken) || try == 10 {
+			return "", fmt.Errorf("try %d: %w", try, err)
 		}
-		err = nil
+		s, err = launch(h.ctx, h.binary)
 	}
 	target := "tcp:" + s.port
 	special := r.FormValue("slow") + r.FormValue("silent") + r.FormValue("faked")
@@ -222,6 +222,10 @@ type server struct {
 	counts map[string]int // by method and path, such as "GET /todos"
 }
 
+var errPortTaken = errors.New("another process took the free port first")
+
+// launch starts a server on a free port. The server takes only a port's number, so another process can take the port
+// just before the server does; the error is then errPortTaken.
 func launch(ctx context.Context, binary string) (*server, error) {
 	free, err := net.Listen("tcp", ":0")
 	if err != nil {
@@ -244,7 +248,11 @@ func launch(ctx context.Context, binary string) (*server, error) {
 	for answered := false; ; {
 		select {
 		case <-s.exited:
-			return nil, fmt.Errorf("the server ended instead of listening on port %s:\n%s", s.port, &out)
+			err := fmt.Errorf("the server ended instead of listening on port %s:\n%s", s.port, &out)
+			if strings.Contains(out.String(), syscall.EADDRINUSE.Error()) {
+				err = fmt.Errorf("%w: %w", errPortTaken, err)
+			}
+			return nil, err
 		case <-timeout:
 			s.kill()
 			return nil, fmt.Errorf("the server didn't answer on port %s within 5 seconds:\n%s", s.port, &out)
