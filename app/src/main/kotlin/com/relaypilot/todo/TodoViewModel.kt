@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 sealed interface ListState {
@@ -79,6 +80,8 @@ class TodoViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // A request that was cancelled can still fail later. That must not replace the newer list.
+                ensureActive()
                 ListState.Failed
             }
         }

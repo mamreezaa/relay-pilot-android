@@ -7,9 +7,11 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -202,6 +204,27 @@ class TodoViewModelTest {
         answers[1].complete(listOf(buyMilk, oatMilk))
         main.scheduler.advanceUntilIdle()
         assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+    }
+
+    @Test
+    fun `a cancelled load that fails later keeps the reloaded list`() {
+        val firstLoad = CompletableDeferred<List<Todo>>()
+        var loads = 0
+        val model = model(
+            load = {
+                // Like the real request, the first load doesn't notice that it is cancelled.
+                if (loads++ == 0) withContext(NonCancellable) { firstLoad.await() } else listOf(buyMilk, oatMilk)
+            },
+            add = { oatMilk },
+        )
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+
+        firstLoad.completeExceptionally(IOException("connection reset"))
+        main.scheduler.advanceUntilIdle()
+        assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+        assertEquals(2, loads)
     }
 
     @Test
