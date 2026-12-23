@@ -1,15 +1,20 @@
 package com.relaypilot.todo
 
 import android.Manifest
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.net.ConnectivityManager
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEqualTo
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -20,9 +25,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -31,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -178,6 +186,57 @@ class LookTest {
     }
 
     @Test
+    fun testAC30TheColoursMatchAlsoInDarkMode() {
+        val running = server.start()
+        running.add("Buy milk")
+        running.complete(running.add("Call mum"))
+        withNightMode("no") {
+            launchApp(running.url).use { app -> assertHasTheColours(app, Configuration.UI_MODE_NIGHT_NO) }
+        }
+        withNightMode("yes") {
+            launchApp(running.url).use { app ->
+                assertHasTheColours(app, Configuration.UI_MODE_NIGHT_YES)
+                takeScreenshot().writeToTestStorage("qa-AC30")
+            }
+        }
+    }
+
+    @Test
+    fun testAC31TheOutlineShowsTheFieldsState() {
+        val running = server.start()
+        running.add("Buy milk")
+        launchApp(running.url).use { app ->
+            compose.waitForText("Buy milk")
+            fun assertOutline(color: Color, width: Dp) =
+                Picture().assertOutline(compose.field().getUnclippedBoundsInRoot(), color, width, inside = White)
+            compose.field().assertIsNotFocused()
+            assertOutline(Grey, 1.dp)
+
+            compose.field().performClick()
+            compose.field().performTextInput("a".repeat(201))
+            assertOutline(Blue, 2.dp)
+
+            compose.field().performImeAction()
+            compose.waitForText(REFUSED)
+            compose.field().assertIsFocused()
+            assertOutline(Red, 2.dp)
+            assertText(REFUSED, 13.sp, FontWeight.Normal, Red)
+            takeScreenshot().writeToTestStorage("qa-AC31")
+
+            compose.field().performTextReplacement("Oat milk")
+            assertOutline(Blue, 2.dp)
+
+            server.stop()
+            compose.field().performImeAction()
+            compose.waitForText("Can't reach the server")
+            app.onActivity { it.currentFocus?.clearFocus() }
+            compose.field().assertIsNotFocused()
+            assertOutline(Red, 2.dp)
+            assertText("Can't reach the server", 13.sp, FontWeight.Normal, Red)
+        }
+    }
+
+    @Test
     fun testAC33ALongTitleWrapsInTheListOnly() {
         val words = "Water the plants ".repeat(12).take(200)
         val running = server.start()
@@ -230,6 +289,49 @@ class LookTest {
         return listOf(title, field, add)
     }
 
+    /** Checks the app with an open "Buy milk" and a done "Call mum", while the phone is in [nightMode]. */
+    private fun assertHasTheColours(app: ActivityScenario<MainActivity>, nightMode: Int) {
+        compose.waitForText("Buy milk")
+        var shownIn = Configuration.UI_MODE_NIGHT_UNDEFINED
+        var window = Rect.Zero
+        app.onActivity {
+            shownIn = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            window = it.window.decorView.run { Rect(0f, 0f, width.toFloat(), height.toFloat()) }
+        }
+        assertEquals("the night mode", nightMode, shownIn)
+        val root = compose.onRoot()
+        assertEquals("the app isn't behind the bars", window, root.fetchSemanticsNode().boundsInWindow)
+
+        val screen = root.getUnclippedBoundsInRoot()
+        val field = compose.field().getUnclippedBoundsInRoot()
+        val add = compose.addButton().getUnclippedBoundsInRoot()
+        val rows = compose.onAllNodesWithTag("task")
+        val first = rows[0].getUnclippedBoundsInRoot()
+        val second = rows[1].getUnclippedBoundsInRoot()
+        val picture = Picture()
+
+        // Behind the status bar, above and below the card, and behind the navigation bar.
+        for (y in listOf(1.dp, first.top - 8.dp, second.bottom + 8.dp, screen.bottom - 1.dp)) {
+            assertStretches(picture.alongRow(y), Background to screen.width)
+        }
+        assertEquals("the field", White, picture.at(field.right - 8.dp, (field.top + field.bottom) / 2))
+        assertEquals("Add", Blue, picture.at(add.left + 12.dp, (add.top + add.bottom) / 2))
+        for (row in listOf(first, second)) assertEquals("the card", White, picture.at(row.right - 8.dp, row.top + 8.dp))
+        assertEquals("the line", Line, picture.at(screen.width / 2, first.bottom + 0.5.dp))
+
+        assertEquals("the open circle", Grey, picture.strongest(compose.circle("Buy milk", "Open")))
+        assertEquals("the done circle", Blue, picture.strongest(compose.circle("Call mum", "Done")))
+        val texts = listOf(
+            "Add" to White,
+            "Buy milk" to Color(0xFF1A1A1A),
+            "Call mum" to Color(0xFF6B6B70),
+            "New task" to Color(0xFF76766F),
+        )
+        for ((text, color) in texts) {
+            assertEquals(text, color, picture.strongest(compose.onNodeWithText(text, useUnmergedTree = true)))
+        }
+    }
+
     /** Adds the task without a tap on Add, whose ripple would still colour it in a picture. */
     private fun addFromKeyboard(title: String) {
         compose.field().performTextInput(title)
@@ -249,6 +351,15 @@ class LookTest {
 
         fun at(x: Dp, y: Dp): Color = pixels[x.toPixel(), y.toPixel()]
 
+        /** The colour in [node] that differs the most from the one in its corner, such as a text's from the card's. */
+        fun strongest(node: SemanticsNodeInteraction): Color {
+            val area = node.getUnclippedBoundsInRoot()
+            val behind = at(area.left, area.top)
+            return (area.top.toPixel() until area.bottom.toPixel())
+                .flatMap { y -> (area.left.toPixel() until area.right.toPixel()).map { x -> pixels[x, y] } }
+                .maxBy { it.distanceTo(behind) }
+        }
+
         /** The colours from the left edge of the screen to the right one, each with its length. */
         fun alongRow(y: Dp): List<Pair<Color, Dp>> = stretches((0 until pixels.width).map { pixels[it, y.toPixel()] })
 
@@ -258,8 +369,14 @@ class LookTest {
 
         /** Goes to the right through the middle of the left edge of [shape]. */
         fun assertOutline(shape: DpRect, color: Color, width: Dp, inside: Color) {
-            val (around, outline, fill) = alongRow((shape.top + shape.bottom) / 2)
-            assertEquals(listOf(Background, color, inside), listOf(around.first, outline.first, fill.first))
+            val y = ((shape.top + shape.bottom) / 2).toPixel()
+            val expected = listOf(Background, color, inside)
+            // On a round end the pixels next to the edge can be one colour level off.
+            val row = (0 until pixels.width).map { x ->
+                expected.firstOrNull { it.distanceTo(pixels[x, y]) < 0.012 } ?: pixels[x, y]
+            }
+            val (around, outline, fill) = stretches(row)
+            assertEquals(expected, listOf(around.first, outline.first, fill.first))
             around.second.assertIsEqualTo(shape.left, "the outline's left edge")
             outline.second.assertIsEqualTo(width, "the outline's width")
         }
@@ -319,6 +436,18 @@ class LookTest {
         assertNotEquals("\"$text\" could be in the phone's font", widthIn(notIn), shown, 1f)
     }
 
+    /** Runs [test] with the phone's dark mode set to [mode] and puts the old one back, also when the test fails. */
+    private fun withNightMode(mode: String, test: () -> Unit) {
+        // The answer is like "Night mode: no".
+        val old = shell("cmd uimode night").substringAfter(": ")
+        try {
+            shell("cmd uimode night $mode")
+            test()
+        } finally {
+            shell("cmd uimode night $old")
+        }
+    }
+
     /** Runs [test] with wifi and mobile data off and switches both on again, also when the test fails. */
     private fun withoutInternet(test: () -> Unit) {
         try {
@@ -351,4 +480,5 @@ private val Background = Color(0xFFF2F2F5)
 private val Blue = Color(0xFF2F5BEA)
 private val Grey = Color(0xFF8A8A90)
 private val Line = Color(0xFFE8E8EC)
+private val Red = Color(0xFFB3261E)
 private val White = Color(0xFFFFFFFF)

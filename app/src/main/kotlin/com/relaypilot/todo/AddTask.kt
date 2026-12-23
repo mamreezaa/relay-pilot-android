@@ -1,7 +1,10 @@
 package com.relaypilot.todo
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +72,13 @@ private fun Field(
     modifier: Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val outline = if (hasError) 2.dp else 1.dp
+    val interactions = remember { MutableInteractionSource() }
+    val hasFocus by interactions.collectIsFocusedAsState()
+    val outline = when {
+        hasError -> BorderStroke(2.dp, TodoColors.Error)
+        hasFocus -> BorderStroke(2.dp, TodoColors.Accent)
+        else -> BorderStroke(1.dp, TodoColors.Outline)
+    }
     BasicTextField(
         value = draft,
         onValueChange = onEdit,
@@ -78,12 +88,13 @@ private fun Field(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onAdd() }),
         singleLine = true,
+        interactionSource = interactions,
         decorationBox = { text ->
             Box(
                 Modifier
                     .heightIn(min = 56.dp)
                     .background(TodoColors.Card, shape)
-                    .border(outline, if (hasError) TodoColors.Error else TodoColors.Outline, shape)
+                    .border(outline, shape)
                     // The design's 14 inside the thin outline. The same with the thick one, so that the text doesn't move.
                     .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.CenterStart,
