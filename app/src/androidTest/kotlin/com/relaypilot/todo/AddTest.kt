@@ -42,8 +42,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val REFUSED = "title must be 1-200 characters"
-
 @RunWith(AndroidJUnit4::class)
 class AddTest {
     @get:Rule

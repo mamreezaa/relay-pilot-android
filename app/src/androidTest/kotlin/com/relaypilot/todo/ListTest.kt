@@ -2,7 +2,6 @@ package com.relaypilot.todo
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -12,10 +11,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescriptionExactly
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -99,14 +95,14 @@ class ListTest {
         launchApp(running.url).use {
             compose.waitForText("Buy milk")
 
-            val open = circle("Buy milk", "Open")
+            val open = compose.circle("Buy milk", "Open")
             assertTrue("no outline", Color(0xFF8A8A90) in open.pixels())
             assertFalse("blue in an open circle", Blue in open.pixels())
             assertEquals(setOf(Color.White), open.pixels(middle = true))
             assertNotEquals(TextDecoration.LineThrough, titleStyle("Buy milk").textDecoration)
 
             // The card around the circle is white too, so only the middle shows that there is a tick.
-            val done = circle("Call mum", "Done").pixels(middle = true)
+            val done = compose.circle("Call mum", "Done").pixels(middle = true)
             assertTrue("no blue in a done circle", Blue in done)
             assertTrue("no white tick", Color.White in done)
             assertEquals(TextDecoration.LineThrough, titleStyle("Call mum").textDecoration)
@@ -142,13 +138,13 @@ class ListTest {
                 // Being idle doesn't include requests, so one that a tap sends by mistake gets time to arrive.
                 Thread.sleep(1_000)
 
-                circle("Buy milk", "Open").assertIsDisplayed()
+                compose.circle("Buy milk", "Open").assertIsDisplayed()
                 assertNotEquals(TextDecoration.LineThrough, titleStyle("Buy milk").textDecoration)
                 val todos = running.todos()
                 assertTrue(todos, "\"done\":false" in todos)
                 assertFalse(todos, "\"done\":true" in todos)
             }
-            tapDoesNothing(circle("Buy milk", "Open"))
+            tapDoesNothing(compose.circle("Buy milk", "Open"))
             tapDoesNothing(compose.onNodeWithText("Buy milk"))
 
             val row = hasTestTag("task")
@@ -164,7 +160,7 @@ class ListTest {
         compose.mainClock.autoAdvance = false
         launchApp(running.url).use {
             compose.mainClock.advanceTimeBy(2_000)
-            val spinner = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            val spinner = compose.spinner()
             spinner.assertIsDisplayed()
             val top = spinner.getUnclippedBoundsInRoot().top
             assertTrue("not below the field", top >= compose.field().getUnclippedBoundsInRoot().bottom)
@@ -246,9 +242,6 @@ class ListTest {
             takeScreenshot().writeToTestStorage("qa-AC41")
         }
     }
-
-    private fun circle(title: String, state: String): SemanticsNodeInteraction =
-        compose.onNode(hasContentDescriptionExactly(state) and hasAnySibling(hasText(title)))
 
     private fun titleStyle(title: String): TextStyle = compose.textLayout(title).layoutInput.style
 

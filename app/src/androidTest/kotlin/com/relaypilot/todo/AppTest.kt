@@ -3,6 +3,7 @@ package com.relaypilot.todo
 import android.app.UiAutomation
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -10,7 +11,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescriptionExactly
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -26,11 +30,25 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 
+/** What the server says to a title that is too long. */
+const val REFUSED = "title must be 1-200 characters"
+const val TRY_AGAIN = "Try again"
+
 /** Opens the app. Without a [serverUrl] it uses the address it was built with. */
 fun launchApp(serverUrl: String?): ActivityScenario<MainActivity> {
     val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
     if (serverUrl != null) intent.putExtra(SERVER_URL_EXTRA, serverUrl)
     return ActivityScenario.launch(intent)
+}
+
+/** Runs [test] in the app, which was opened while its [server] is stopped. */
+fun ComposeTestRule.onServerDownScreen(server: TestServer, test: (ActivityScenario<MainActivity>) -> Unit) {
+    val running = server.start()
+    server.stop()
+    launchApp(running.url).use { app ->
+        waitForText(TRY_AGAIN)
+        test(app)
+    }
 }
 
 @OptIn(ExperimentalTestApi::class)
@@ -60,6 +78,13 @@ fun ComposeTestRule.assertFieldIsEmpty() {
 
 fun ComposeTestRule.addButton(): SemanticsNodeInteraction = onNode(hasText("Add") and hasClickAction())
 
+fun ComposeTestRule.spinner(): SemanticsNodeInteraction =
+    onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+
+/** The circle in the row of the task [title]. Its [state] is "Open" or "Done". */
+fun ComposeTestRule.circle(title: String, state: String): SemanticsNodeInteraction =
+    onNode(hasContentDescriptionExactly(state) and hasAnySibling(hasText(title)))
+
 /** The top edge in the window of the keyboard or bar with this [WindowInsetsCompat.Type], or null while it is hidden. */
 fun ActivityScenario<MainActivity>.topOf(type: Int): Int? {
     var top: Int? = null
@@ -72,9 +97,13 @@ fun ActivityScenario<MainActivity>.topOf(type: Int): Int? {
 }
 
 /** How the [text] is laid out on the screen. */
-fun ComposeTestRule.textLayout(text: String): TextLayoutResult {
+fun ComposeTestRule.textLayout(text: String): TextLayoutResult =
+    // Merged, the placeholder would be a part of the field, which answers for its own text.
+    onNodeWithText(text, useUnmergedTree = true).textLayout()
+
+fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
     return results.single()
 }
 

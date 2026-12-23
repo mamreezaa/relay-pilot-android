@@ -4,13 +4,11 @@ import android.os.SystemClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val MESSAGE = "Can't reach the server"
-private const val TRY_AGAIN = "Try again"
 
 @RunWith(AndroidJUnit4::class)
 class ServerDownTest {
@@ -44,11 +41,11 @@ class ServerDownTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun testAC19TheServerDownScreenShows() = onServerDownScreen { app ->
+    fun testAC19TheServerDownScreenShows() = compose.onServerDownScreen(server) { app ->
         val cloud = compose.onNodeWithTag("cloud")
         assertShowInOrder(compose.field(), cloud, compose.onNodeWithText(MESSAGE), compose.onNodeWithText(TRY_AGAIN))
         assertEquals(emptyList<String>(), compose.rows())
-        spinner().assertDoesNotExist()
+        compose.spinner().assertDoesNotExist()
 
         val picture = cloud.captureToImage().toPixelMap()
         // In the design's box of 24 × 24.
@@ -64,12 +61,12 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC20TryAgainLoadsTheTasks() = onServerDownScreen {
+    fun testAC20TryAgainLoadsTheTasks() = compose.onServerDownScreen(server) {
         val running = server.start(slow = "GET /todos")
         running.add("Buy milk")
         running.add("Call mum")
         compose.onNodeWithText(TRY_AGAIN).performClick()
-        spinner().assertIsDisplayed()
+        compose.spinner().assertIsDisplayed()
         compose.onNodeWithText(MESSAGE).assertDoesNotExist()
         compose.onNodeWithText(TRY_AGAIN).assertDoesNotExist()
 
@@ -79,7 +76,7 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC21TryAgainCanFailAgain() = onServerDownScreen {
+    fun testAC21TryAgainCanFailAgain() = compose.onServerDownScreen(server) {
         fun assertItShowsAgain() {
             compose.waitForText(TRY_AGAIN)
             compose.onNodeWithText(MESSAGE).assertIsDisplayed()
@@ -123,7 +120,7 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC23AnAddFromTheServerDownScreenShowsTheWholeList() = onServerDownScreen { app ->
+    fun testAC23AnAddFromTheServerDownScreenShowsTheWholeList() = compose.onServerDownScreen(server) { app ->
         server.start().add("Buy milk")
         app.addOatMilk()
         compose.waitUntil("the list shows", timeoutMillis = 10_000) { compose.rows().isNotEmpty() }
@@ -134,7 +131,7 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC24WhenTheLoadAfterAnAddFailsTheFieldIsEmpty() = onServerDownScreen { app ->
+    fun testAC24WhenTheLoadAfterAnAddFailsTheFieldIsEmpty() = compose.onServerDownScreen(server) { app ->
         val running = server.start(faked = "GET /todos" to Answer(500))
         app.addOatMilk()
         // Until then, the screen of the first failed load still shows.
@@ -191,7 +188,7 @@ class ServerDownTest {
             val opened = SystemClock.elapsedRealtime()
             do {
                 val waited = SystemClock.elapsedRealtime() - beforeLaunch
-                spinner().assertIsDisplayed()
+                compose.spinner().assertIsDisplayed()
                 compose.onNodeWithText(TRY_AGAIN).assertDoesNotExist()
                 Thread.sleep(100)
             } while (waited < 8_000)
@@ -201,7 +198,7 @@ class ServerDownTest {
                 compose.onAllNodesWithText(TRY_AGAIN).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText(MESSAGE).assertIsDisplayed()
-            spinner().assertDoesNotExist()
+            compose.spinner().assertDoesNotExist()
             assertEquals(emptyList<String>(), compose.rows())
             takeScreenshot().writeToTestStorage("qa-AC26")
         }
@@ -250,17 +247,4 @@ class ServerDownTest {
             assertTrue("$lower isn't below $upper", lower.top >= upper.bottom)
         }
     }
-
-    /** Runs [test] in the app, which was opened while its server is stopped. */
-    private fun onServerDownScreen(test: (ActivityScenario<MainActivity>) -> Unit) {
-        val running = server.start()
-        server.stop()
-        launchApp(running.url).use { app ->
-            compose.waitForText(TRY_AGAIN)
-            test(app)
-        }
-    }
-
-    private fun spinner(): SemanticsNodeInteraction =
-        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
 }
