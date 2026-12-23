@@ -1,6 +1,7 @@
 package com.relaypilot.todo
 
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -9,8 +10,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.toSize
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.takeScreenshot
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,7 +44,7 @@ class ServerDownTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun testAC19TheServerDownScreenShows() = onServerDownScreen {
+    fun testAC19TheServerDownScreenShows() = onServerDownScreen { app ->
         val cloud = compose.onNodeWithTag("cloud")
         assertShowInOrder(compose.field(), cloud, compose.onNodeWithText(MESSAGE), compose.onNodeWithText(TRY_AGAIN))
         assertEquals(emptyList<String>(), compose.rows())
@@ -54,6 +59,7 @@ class ServerDownTest {
         compose.field().performTextInput("Oat milk")
         compose.field().assertTextEquals("Oat milk")
         compose.addButton().assertIsEnabled()
+        app.closeKeyboard()
         takeScreenshot().writeToTestStorage("qa-AC19")
     }
 
@@ -79,15 +85,15 @@ class ServerDownTest {
             compose.onNodeWithText(MESSAGE).assertIsDisplayed()
             compose.onNodeWithText(TRY_AGAIN).assertIsDisplayed().assertIsEnabled()
         }
-        compose.onNodeWithText(TRY_AGAIN).performClick()
-        assertItShowsAgain()
-
-        // A button that does nothing would pass until here. This server ends only after it got the request.
+        // This server ends only after it got the request, so a button that does nothing fails here.
         val running = server.start(slow = "GET /todos")
         compose.onNodeWithText(TRY_AGAIN).performClick()
         compose.waitUntil("the app loads again", timeoutMillis = 10_000) { running.count("GET /todos") == 1 }
         compose.onNodeWithText(TRY_AGAIN).assertDoesNotExist()
         server.stop()
+        assertItShowsAgain()
+
+        compose.onNodeWithText(TRY_AGAIN).performClick()
         assertItShowsAgain()
         takeScreenshot().writeToTestStorage("qa-AC21")
     }
@@ -96,10 +102,10 @@ class ServerDownTest {
     fun testAC22AFailedAddKeepsTheTextAndTheList() {
         val running = server.start()
         running.add("Buy milk")
-        launchApp(running.url).use {
+        launchApp(running.url).use { app ->
             compose.waitForText("Buy milk")
             server.stop()
-            addOatMilk()
+            app.addOatMilk()
             compose.waitForText(MESSAGE)
             assertShowInOrder(compose.field(), compose.onNodeWithText(MESSAGE), compose.onNodeWithTag("task"))
             compose.field().assertTextEquals("Oat milk")
@@ -110,9 +116,9 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC23AnAddFromTheServerDownScreenShowsTheWholeList() = onServerDownScreen {
+    fun testAC23AnAddFromTheServerDownScreenShowsTheWholeList() = onServerDownScreen { app ->
         server.start().add("Buy milk")
-        addOatMilk()
+        app.addOatMilk()
         compose.waitUntil("the list shows", timeoutMillis = 10_000) { compose.rows().isNotEmpty() }
         assertEquals(listOf("Buy milk", "Oat milk"), compose.rows())
         compose.assertFieldIsEmpty()
@@ -121,9 +127,9 @@ class ServerDownTest {
     }
 
     @Test
-    fun testAC24WhenTheLoadAfterAnAddFailsTheFieldIsEmpty() = onServerDownScreen {
+    fun testAC24WhenTheLoadAfterAnAddFailsTheFieldIsEmpty() = onServerDownScreen { app ->
         val running = server.start(faked = "GET /todos" to Answer(500))
-        addOatMilk()
+        app.addOatMilk()
         // Until then, the screen of the first failed load still shows.
         compose.waitUntil("the app loads again", timeoutMillis = 10_000) { running.count("GET /todos") == 1 }
         compose.waitForText(TRY_AGAIN)
@@ -135,26 +141,29 @@ class ServerDownTest {
 
     @Test
     fun testAC25ErrorAnswersToALoadShowTheServerDownScreen() {
-        for (answer in listOf(Answer(500), Answer(403, """{"error":"forbidden"}"""), Answer(200, "not json"))) {
-            launchApp(server.start(faked = "GET /todos" to answer).url).use {
+        forEachAnswer(Answer(500), Answer(403, """{"error":"forbidden"}"""), Answer(200, "not json")) { answer ->
+            val running = server.start(faked = "GET /todos" to answer)
+            launchApp(running.url).use {
                 compose.waitForText(TRY_AGAIN)
                 assertShowInOrder(compose.field(), compose.onNodeWithText(MESSAGE), compose.onNodeWithText(TRY_AGAIN))
                 assertEquals(emptyList<String>(), compose.rows())
+                // A broken connection to the helper gives the same screen.
+                assertEquals(1, running.count("GET /todos"))
             }
         }
     }
 
     @Test
     fun testAC25ErrorAnswersToAnAddShowTheMessage() {
-        launchApp(server.start(faked = "GET /todos" to Answer(500)).url).use {
+        launchApp(server.start(faked = "GET /todos" to Answer(500)).url).use { app ->
             compose.waitForText(TRY_AGAIN)
-            for (answer in listOf(Answer(500), Answer(400, "not json"))) {
+            forEachAnswer(Answer(500), Answer(400, "not json")) { answer ->
                 val running = server.start(faked = "POST /todos" to answer)
                 // Removes the message of the round before.
                 compose.field().performTextClearance()
                 compose.onNodeWithText(MESSAGE).assertIsDisplayed()
 
-                addOatMilk()
+                app.addOatMilk()
                 val messages = compose.onAllNodesWithText(MESSAGE)
                 compose.waitUntil("both messages show", timeoutMillis = 10_000) { messages.fetchSemanticsNodes().size == 2 }
                 assertShowInOrder(compose.field(), messages[0], compose.onNodeWithTag("cloud"), messages[1])
@@ -189,26 +198,57 @@ class ServerDownTest {
         }
     }
 
-    private fun addOatMilk() {
+    private fun ActivityScenario<MainActivity>.addOatMilk() {
         compose.field().performTextInput("Oat milk")
         compose.addButton().performClick()
+        closeKeyboard()
+    }
+
+    /** Closes the keyboard and waits until it has slid out, because the screen's content moves with it. */
+    private fun ActivityScenario<MainActivity>.closeKeyboard() {
+        compose.waitForIdle()
+        var windowBottom = 0f
+        onActivity {
+            val view = it.window.decorView
+            WindowCompat.getInsetsController(it.window, view).hide(WindowInsetsCompat.Type.ime())
+            windowBottom = view.height.toFloat()
+        }
+        val screen = compose.onAllNodes(hasScrollAction())[0]
+        compose.waitUntil("the keyboard is gone", timeoutMillis = 10_000) {
+            // The first is true from the start of the sliding, the second only at its end.
+            topOf(WindowInsetsCompat.Type.ime()) == null &&
+                screen.fetchSemanticsNode().boundsInWindow.bottom == windowBottom
+        }
+    }
+
+    /** Runs [test] for each of the [answers]. A failure says which one it was. */
+    private fun forEachAnswer(vararg answers: Answer, test: (Answer) -> Unit) {
+        for (answer in answers) {
+            try {
+                test(answer)
+            } catch (e: Throwable) {
+                throw AssertionError("with $answer: ${e.message}", e)
+            }
+        }
     }
 
     /** All [parts] show, each below the one before. */
     private fun assertShowInOrder(vararg parts: SemanticsNodeInteraction) {
-        parts.forEach { it.assertIsDisplayed() }
-        for ((upper, lower) in parts.map { it.getUnclippedBoundsInRoot() }.zipWithNext()) {
+        val nodes = parts.map { it.assertIsDisplayed().fetchSemanticsNode() }
+        // All from the same frame.
+        val bounds = compose.runOnIdle { nodes.map { Rect(it.positionInRoot, it.size.toSize()) } }
+        for ((upper, lower) in bounds.zipWithNext()) {
             assertTrue("$lower isn't below $upper", lower.top >= upper.bottom)
         }
     }
 
     /** Runs [test] in the app, which was opened while its server is stopped. */
-    private fun onServerDownScreen(test: () -> Unit) {
+    private fun onServerDownScreen(test: (ActivityScenario<MainActivity>) -> Unit) {
         val running = server.start()
         server.stop()
-        launchApp(running.url).use {
+        launchApp(running.url).use { app ->
             compose.waitForText(TRY_AGAIN)
-            test()
+            test(app)
         }
     }
 

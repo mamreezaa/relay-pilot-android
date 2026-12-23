@@ -9,7 +9,7 @@ import org.junit.rules.ExternalResource
 
 private const val HELPER = "http://localhost:18091"
 
-class Answer(val status: Int, val body: String = "")
+data class Answer(val status: Int, val body: String = "")
 
 /** Gives a test its own copies of the real server. The helper in testserver/ runs them on the computer. */
 class TestServer : ExternalResource() {

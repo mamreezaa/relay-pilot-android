@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ fun ServerDown(onRetry: () -> Unit) {
             onClick = onRetry,
             modifier = Modifier.heightIn(min = 48.dp),
             shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = TodoColors.Accent),
             border = BorderStroke(1.dp, TodoColors.Accent),
             contentPadding = PaddingValues(horizontal = 24.dp),
         ) {

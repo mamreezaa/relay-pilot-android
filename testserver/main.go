@@ -132,7 +132,10 @@ func (h *helper) start(r *http.Request) (string, error) {
 	target := "tcp:" + s.port
 	special := r.FormValue("slow") + r.FormValue("silent") + r.FormValue("faked")
 	if special != "" || r.FormValue("count") == "true" {
-		s.proxy, target, err = serve(s.counting(r.Form))
+		var handler http.Handler
+		if handler, err = s.counting(r.Form); err == nil {
+			s.proxy, target, err = serve(handler)
+		}
 	}
 	if err == nil {
 		_, err = h.reverse("tcp:"+devicePort, target)
@@ -269,9 +272,12 @@ func (s *server) isEmpty() bool {
 
 // counting counts every request and passes it on to the server, the slow one ("GET /todos") only after 3 seconds.
 // The silent one never gets an answer, and the faked one gets the status and body from options.
-func (s *server) counting(options url.Values) http.Handler {
+func (s *server) counting(options url.Values) (http.Handler, error) {
 	s.counts = map[string]int{}
-	status, _ := strconv.Atoi(options.Get("status")) // from an Int in the test
+	status, err := strconv.Atoi(options.Get("status"))
+	if err != nil && options.Has("faked") {
+		return nil, fmt.Errorf("the faked answer's status: %w", err)
+	}
 	forward := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:" + s.port})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request := r.Method + " " + r.URL.Path
@@ -299,7 +305,7 @@ func (s *server) counting(options url.Values) http.Handler {
 			return
 		}
 		forward.ServeHTTP(w, r)
-	})
+	}), nil
 }
 
 func (s *server) kill() {

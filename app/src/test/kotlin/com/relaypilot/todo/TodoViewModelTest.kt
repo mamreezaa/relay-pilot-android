@@ -363,12 +363,20 @@ class TodoViewModelTest {
 
     @Test
     fun `AC24 when the load after an add fails the field is empty`() {
-        val model = model(load = { throw IOException("no connection") }, add = { oatMilk })
+        var loads = 0
+        val model = model(
+            load = {
+                loads++
+                throw IOException("no connection")
+            },
+            add = { oatMilk },
+        )
         main.scheduler.advanceUntilIdle()
         model.addAndWait("Oat milk")
         assertEquals(ListState.Failed, model.list)
         assertEquals(TextFieldValue(), model.draft)
         assertNull(model.message)
+        assertEquals(2, loads)
     }
 
     @Test

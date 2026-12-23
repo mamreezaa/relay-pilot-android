@@ -67,6 +67,8 @@ class TodoClient(private val serverUrl: String, private val timeLimit: Duration 
             suspendCancellableCoroutine { continuation ->
                 continuation.invokeOnCancellation { connection.disconnect() }
                 Dispatchers.IO.asExecutor().execute {
+                    // Before the exchange has started, disconnect() does nothing.
+                    if (!continuation.isActive) return@execute
                     val result = runCatching { exchange(connection) }
                     connection.disconnect()
                     continuation.resumeWith(result)
