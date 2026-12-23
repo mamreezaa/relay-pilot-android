@@ -48,11 +48,14 @@ ci/test.sh
 
 This runs the unit tests. They need no emulator.
 
-The emulator tests need a running emulator, Go 1.27 or newer and the folder of `relay-pilot-backend`:
+The emulator tests need a running emulator, Go 1.27 or newer and the folder of `relay-pilot-backend`. First check that a build with another address uses it, then run all tests:
 
 ```
+./gradlew connectedDebugAndroidTest -PserverUrl=http://localhost:9000 "-Pandroid.testInstrumentationRunnerArguments.class=com.relaypilot.todo.ServerTest#testAC2AppUsesTheAddressItWasBuiltWith"
 ./gradlew connectedDebugAndroidTest
 ```
+
+Keep this order: each run replaces the pictures of the one before. They are in `app/build/outputs/connected_android_test_additional_output/`.
 
 - The backend folder is expected at `../relay-pilot-backend`. For another place add `-PbackendDir=<folder>`; a relative path starts at this repo's folder. The folder is only read.
 - With more than one device, name the one to test on: `ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest`. `adb devices` lists them.
