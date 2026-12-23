@@ -15,9 +15,12 @@ class TestServer : ExternalResource() {
 
     override fun after() = reset()
 
-    /** Starts an empty server behind [devicePort]; one that ran there before is ended. */
-    fun start(devicePort: Int = 18090, count: Boolean = false): Running {
-        val answer = askHelper("POST", "/start?port=$devicePort&count=$count")
+    /**
+     * Starts an empty server behind [devicePort]; one that ran there before is ended. The server gets each [slow]
+     * request, such as `GET /todos`, only after 3 seconds. That includes the test's own.
+     */
+    fun start(devicePort: Int = 18090, count: Boolean = false, slow: String? = null): Running {
+        val answer = askHelper("POST", "/start?port=$devicePort&count=$count&slow=${Uri.encode(slow.orEmpty())}")
         return Running("http://localhost:$devicePort", JSONObject(answer).getInt("port"))
     }
 
@@ -39,7 +42,7 @@ class TestServer : ExternalResource() {
 
         fun todos(): String = request("GET", "$url/todos")
 
-        /** How often the server got [request], such as `GET /todos`. Needs a start with `count = true`. */
+        /** How often the server got [request], such as `GET /todos`. Needs a start with `count = true` or `slow`. */
         fun count(request: String): Int =
             askHelper("GET", "/count?port=${URL(url).port}&request=${Uri.encode(request)}").toInt()
 

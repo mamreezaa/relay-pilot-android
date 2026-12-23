@@ -15,7 +15,8 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val extra = intent.getStringExtra(SERVER_URL_EXTRA)
-                TodoViewModel(TodoClient(serverAddress(BuildConfig.SERVER_URL, extra, BuildConfig.DEBUG))::todos)
+                val client = TodoClient(serverAddress(BuildConfig.SERVER_URL, extra, BuildConfig.DEBUG))
+                TodoViewModel(client::todos, client::add)
             }
         }
     }
@@ -25,6 +26,6 @@ class MainActivity : ComponentActivity() {
         // The app is light in the phone's dark mode too, so the bars' icons are always dark.
         val darkIcons = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = darkIcons, navigationBarStyle = darkIcons)
-        setContent { TodoScreen(model.list) }
+        setContent { TodoScreen(model) }
     }
 }
