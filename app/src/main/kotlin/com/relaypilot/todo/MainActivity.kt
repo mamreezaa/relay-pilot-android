@@ -15,7 +15,8 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val extra = intent.getStringExtra(SERVER_URL_EXTRA)
-                TodoViewModel(TodoClient(serverAddress(BuildConfig.SERVER_URL, extra, BuildConfig.DEBUG))::todos)
+                val client = TodoClient(serverAddress(BuildConfig.SERVER_URL, extra, BuildConfig.DEBUG))
+                TodoViewModel(client::todos, client::add)
             }
         }
     }
