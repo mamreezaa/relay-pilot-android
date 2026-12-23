@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -453,7 +454,7 @@ class LookTest {
         try {
             shell("svc wifi disable")
             shell("svc data disable")
-            compose.waitUntil("the emulator is offline", timeoutMillis = 10_000) { !isOnline() }
+            compose.waitUntil("the emulator is offline", timeoutMillis = 10_000) { network() == null }
             test()
         } finally {
             try {
@@ -461,15 +462,21 @@ class LookTest {
             } finally {
                 shell("svc data enable")
             }
+            // While the network comes back, looking up "localhost" can fail, and with it the next test.
+            compose.waitUntil("the emulator is online", timeoutMillis = 10_000) {
+                network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            }
         }
     }
 
-    private fun isOnline(): Boolean {
+    /** What the phone's network can do, or null without one. */
+    private fun network(): NetworkCapabilities? {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(ConnectivityManager::class.java)
         // The app itself has no permission to ask for the network.
         automation.adoptShellPermissionIdentity(Manifest.permission.ACCESS_NETWORK_STATE)
         try {
-            return context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+            return manager.getNetworkCapabilities(manager.activeNetwork)
         } finally {
             automation.dropShellPermissionIdentity()
         }
