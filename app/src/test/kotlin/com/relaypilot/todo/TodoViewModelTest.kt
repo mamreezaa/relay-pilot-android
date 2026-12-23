@@ -254,6 +254,132 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `AC20 Try again shows the spinner and then the tasks`() {
+        val answer = CompletableDeferred<List<Todo>>()
+        var loads = 0
+        val model = model(
+            load = { if (loads++ == 0) throw IOException("no connection") else answer.await() },
+            add = { throw IOException("no connection") },
+        )
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        fun assertOnlyTheListIs(expected: ListState) {
+            assertEquals(expected, model.list)
+            assertEquals(CANT_REACH, model.message)
+            assertEquals(TextFieldValue("Oat milk"), model.draft)
+        }
+        assertOnlyTheListIs(ListState.Failed)
+
+        model.retry()
+        assertOnlyTheListIs(ListState.Loading)
+        main.scheduler.advanceUntilIdle()
+        assertOnlyTheListIs(ListState.Loading)
+
+        answer.complete(listOf(buyMilk))
+        main.scheduler.advanceUntilIdle()
+        assertOnlyTheListIs(ListState.Loaded(listOf(buyMilk)))
+    }
+
+    @Test
+    fun `AC21 Try again can fail and be repeated`() {
+        var loads = 0
+        val model = model(load = { if (++loads < 3) throw IOException("no connection") else listOf(buyMilk) })
+        main.scheduler.advanceUntilIdle()
+
+        model.retry()
+        main.scheduler.advanceUntilIdle()
+        assertEquals(ListState.Failed, model.list)
+        assertEquals(2, loads)
+
+        model.retry()
+        main.scheduler.advanceUntilIdle()
+        assertEquals(ListState.Loaded(listOf(buyMilk)), model.list)
+    }
+
+    @Test
+    fun `Try again does nothing while the tasks load or show`() {
+        val answer = CompletableDeferred<List<Todo>>()
+        var loads = 0
+        val model = model(load = {
+            loads++
+            answer.await()
+        })
+        main.scheduler.advanceUntilIdle()
+        model.retry()
+        main.scheduler.advanceUntilIdle()
+        assertEquals(1, loads)
+
+        answer.complete(listOf(buyMilk))
+        main.scheduler.advanceUntilIdle()
+        model.retry()
+        main.scheduler.advanceUntilIdle()
+        assertEquals(ListState.Loaded(listOf(buyMilk)), model.list)
+        assertEquals(1, loads)
+    }
+
+    @Test
+    fun `a task shows once when Try again runs while it is saved`() {
+        // The load of Try again may or may not hold the new task.
+        for (second in listOf(listOf(buyMilk), listOf(buyMilk, oatMilk))) {
+            val saved = CompletableDeferred<Todo>()
+            var loads = 0
+            val model = model(
+                load = {
+                    when (++loads) {
+                        1 -> throw IOException("no connection")
+                        2 -> second
+                        else -> listOf(buyMilk, oatMilk)
+                    }
+                },
+                add = { saved.await() },
+            )
+            main.scheduler.advanceUntilIdle()
+            model.addAndWait("Oat milk")
+            model.retry()
+            main.scheduler.advanceUntilIdle()
+            assertEquals(ListState.Loaded(second), model.list)
+
+            saved.complete(oatMilk)
+            main.scheduler.advanceUntilIdle()
+            assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+            assertEquals(3, loads)
+        }
+    }
+
+    @Test
+    fun `AC23 a task added after a failed load brings up the whole list`() {
+        var loads = 0
+        val model = model(
+            load = { if (++loads == 1) throw IOException("no connection") else listOf(buyMilk, oatMilk) },
+            add = { oatMilk },
+        )
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        assertEquals(ListState.Loaded(listOf(buyMilk, oatMilk)), model.list)
+        assertEquals(TextFieldValue(), model.draft)
+        assertNull(model.message)
+        assertEquals(2, loads)
+    }
+
+    @Test
+    fun `AC24 when the load after an add fails the field is empty`() {
+        var loads = 0
+        val model = model(
+            load = {
+                loads++
+                throw IOException("no connection")
+            },
+            add = { oatMilk },
+        )
+        main.scheduler.advanceUntilIdle()
+        model.addAndWait("Oat milk")
+        assertEquals(ListState.Failed, model.list)
+        assertEquals(TextFieldValue(), model.draft)
+        assertNull(model.message)
+        assertEquals(2, loads)
+    }
+
+    @Test
     fun `AC34 the list scrolls to the end once per added task`() {
         var failure: Exception? = null
         val model = loadedModel {

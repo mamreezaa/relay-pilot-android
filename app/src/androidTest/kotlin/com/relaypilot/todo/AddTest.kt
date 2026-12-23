@@ -66,7 +66,7 @@ class AddTest {
             compose.addButton().performClick()
             waitForRows("Buy milk", "Oat milk")
             compose.onNode(hasContentDescriptionExactly("Open") and hasAnySibling(hasText("Oat milk"))).assertIsDisplayed()
-            assertFieldIsEmpty()
+            compose.assertFieldIsEmpty()
             assertEquals(listOf("Buy milk", "Oat milk"), running.titles())
             takeScreenshot().writeToTestStorage("qa-AC12")
         }
@@ -81,7 +81,7 @@ class AddTest {
             compose.field().performTextInput("Oat milk")
             compose.field().performImeAction()
             waitForRows("Buy milk", "Oat milk")
-            assertFieldIsEmpty()
+            compose.assertFieldIsEmpty()
             takeScreenshot().writeToTestStorage("qa-AC13")
         }
     }
@@ -264,16 +264,19 @@ class AddTest {
             compose.field().assertIsWholeAbove(keyboardTop)
             compose.addButton().assertIsWholeAbove(keyboardTop)
 
-            val row = compose.onNodeWithTag("task")
-            val hidden = row.bottom() - keyboardTop
-            // Slowly, because a fling would move the row out at the top.
-            compose.onRoot().performTouchInput {
-                val start = keyboardTop - 1f
-                // The first part of a swipe, the touch slop, doesn't scroll yet.
-                val distance = hidden + viewConfiguration.touchSlop + 4.dp.toPx()
-                swipeUp(startY = start, endY = start - distance, durationMillis = 1_000)
-            }
-            row.assertIsWholeAbove(keyboardTop)
+            compose.onNodeWithTag("task").swipeAbove(keyboardTop)
+        }
+    }
+
+    @Test
+    fun testInLandscapeTryAgainCanBeReached() {
+        val stopped = server.start()
+        server.stop()
+        typingInLandscape(stopped, opensWith = "Try again") { app ->
+            compose.onNodeWithText("Try again").swipeAbove(checkNotNull(app.keyboardTop()))
+            server.start().add("Buy milk")
+            compose.onNodeWithText("Try again").performClick()
+            waitForRows("Buy milk")
         }
     }
 
@@ -311,11 +314,6 @@ class AddTest {
         assertEquals(titles.toList(), compose.rows())
     }
 
-    /** No typed text, and the placeholder shows. */
-    private fun assertFieldIsEmpty() {
-        compose.field().assertTextEquals("New task", "")
-    }
-
     /** Runs [test] and puts the old value of the [setting] back, also when the test fails. */
     private fun restoring(setting: String, test: (setting: String) -> Unit) {
         val old = shell("settings get $setting")
@@ -340,15 +338,19 @@ class AddTest {
         }
     }
 
-    /** Runs [test] with the app in landscape, the list loaded and the keyboard open for the field. */
-    private fun typingInLandscape(running: TestServer.Running, test: (ActivityScenario<MainActivity>) -> Unit) {
+    /** Runs [test] with the app in landscape, the text [opensWith] below the field and the keyboard open for the field. */
+    private fun typingInLandscape(
+        running: TestServer.Running,
+        opensWith: String = "Buy milk",
+        test: (ActivityScenario<MainActivity>) -> Unit,
+    ) {
         restoring("secure show_ime_with_hard_keyboard") { setting ->
             shell("settings put $setting 1")
             turning {
                 launchApp(running.url).use { app ->
                     turn(UiAutomation.ROTATION_FREEZE_90)
                     app.waitForOrientation(Configuration.ORIENTATION_LANDSCAPE)
-                    compose.waitForText("Buy milk")
+                    compose.waitForText(opensWith)
 
                     compose.field().performClick()
                     compose.waitUntil("the keyboard is open", timeoutMillis = 10_000) { app.keyboardTop() != null }
@@ -386,6 +388,19 @@ class AddTest {
         assertTrue("ends at ${bottom()}, the keyboard starts at $keyboardTop", bottom() <= keyboardTop)
         val node = fetchSemanticsNode()
         assertEquals("cut off", node.size.height.toFloat(), node.boundsInRoot.height)
+    }
+
+    /** Swipes up from the keyboard until the node is whole above [keyboardTop]. */
+    private fun SemanticsNodeInteraction.swipeAbove(keyboardTop: Int) {
+        val hidden = bottom() - keyboardTop
+        // Slowly, because a fling would move the node out at the top.
+        compose.onRoot().performTouchInput {
+            val start = keyboardTop - 1f
+            // The first part of a swipe, the touch slop, doesn't scroll yet.
+            val distance = hidden + viewConfiguration.touchSlop + 4.dp.toPx()
+            swipeUp(startY = start, endY = start - distance, durationMillis = 1_000)
+        }
+        assertIsWholeAbove(keyboardTop)
     }
 
     /** The keyboard's top edge in the window, or null while the keyboard is closed. */

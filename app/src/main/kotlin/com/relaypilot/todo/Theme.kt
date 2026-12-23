@@ -13,6 +13,7 @@ object TodoColors {
     val Accent = Color(0xFF2F5BEA)
     val Background = Color(0xFFF2F2F5)
     val Card = Color(0xFFFFFFFF)
+    val Cloud = Color(0xFF5F5F66)
     val Error = Color(0xFFB3261E)
     val Line = Color(0xFFE8E8EC)
     val OnAccent = Color(0xFFFFFFFF)
@@ -47,6 +48,7 @@ object TodoText {
     val Field = TextStyle(color = TodoColors.Text, fontSize = 16.sp)
     val Placeholder = Field.copy(color = TodoColors.Placeholder)
     val Button = TextStyle(color = TodoColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    val OutlinedButton = Button.copy(color = TodoColors.Accent)
     val Message = TextStyle(
         color = TodoColors.Error,
         fontSize = 13.sp,

@@ -79,7 +79,7 @@ fun TodoScreen(model: TodoViewModel) {
                     } else {
                         TaskList(list.todos, model.scrollToEnd, model::scrolledToEnd)
                     }
-                ListState.Failed -> Text(CANT_REACH, Modifier.padding(16.dp), style = TodoText.Task)
+                ListState.Failed -> ServerDown(model::retry)
             }
         },
     )

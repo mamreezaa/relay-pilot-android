@@ -9,6 +9,8 @@ import org.junit.rules.ExternalResource
 
 private const val HELPER = "http://localhost:18091"
 
+data class Answer(val status: Int, val body: String = "")
+
 /** Gives a test its own copies of the real server. The helper in testserver/ runs them on the computer. */
 class TestServer : ExternalResource() {
     override fun before() = reset()
@@ -17,11 +19,32 @@ class TestServer : ExternalResource() {
 
     /**
      * Starts an empty server behind [devicePort]; one that ran there before is ended. The server gets each [slow]
-     * request, such as `GET /todos`, only after 3 seconds. That includes the test's own.
+     * request, such as `GET /todos`, only after 3 seconds. It never gets a [silent] or [faked] one: the first stays
+     * without an answer, and the helper answers the second itself. All this includes the test's own requests.
      */
-    fun start(devicePort: Int = 18090, count: Boolean = false, slow: String? = null): Running {
-        val answer = askHelper("POST", "/start?port=$devicePort&count=$count&slow=${Uri.encode(slow.orEmpty())}")
-        return Running("http://localhost:$devicePort", JSONObject(answer).getInt("port"))
+    fun start(
+        devicePort: Int = 18090,
+        count: Boolean = false,
+        slow: String? = null,
+        silent: String? = null,
+        faked: Pair<String, Answer>? = null,
+    ): Running {
+        val path = Uri.Builder().path("/start")
+            .appendQueryParameter("port", "$devicePort")
+            .appendQueryParameter("count", "$count")
+            .appendQueryParameter("slow", slow.orEmpty())
+            .appendQueryParameter("silent", silent.orEmpty())
+        faked?.let { (request, answer) ->
+            path.appendQueryParameter("faked", request)
+                .appendQueryParameter("status", "${answer.status}")
+                .appendQueryParameter("body", answer.body)
+        }
+        return Running("http://localhost:$devicePort", JSONObject(askHelper("POST", "$path")).getInt("port"))
+    }
+
+    /** Ends the server behind [devicePort], as when a person stops theirs: a connection then closes without an answer. */
+    fun stop(devicePort: Int = 18090) {
+        askHelper("POST", "/stop?port=$devicePort")
     }
 
     private fun reset() {
@@ -42,7 +65,7 @@ class TestServer : ExternalResource() {
 
         fun todos(): String = request("GET", "$url/todos")
 
-        /** How often the server got [request], such as `GET /todos`. Needs a start with `count = true` or `slow`. */
+        /** How often the server got [request], such as `GET /todos`. Needs a start with `count = true` or a special request. */
         fun count(request: String): Int =
             askHelper("GET", "/count?port=${URL(url).port}&request=${Uri.encode(request)}").toInt()
 

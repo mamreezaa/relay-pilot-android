@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -75,6 +76,7 @@ func run(ctx context.Context, backend, adb string) (err error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /start", h.answer(h.start))
+	mux.HandleFunc("POST /stop", h.answer(h.stop))
 	mux.HandleFunc("GET /count", h.answer(h.count))
 	mux.HandleFunc("POST /reset", h.answer(h.reset))
 	_, port, err := serve(mux)
@@ -128,8 +130,12 @@ func (h *helper) start(r *http.Request) (string, error) {
 		err = nil
 	}
 	target := "tcp:" + s.port
-	if slow := r.FormValue("slow"); slow != "" || r.FormValue("count") == "true" {
-		s.proxy, target, err = serve(s.counting(slow))
+	special := r.FormValue("slow") + r.FormValue("silent") + r.FormValue("faked")
+	if special != "" || r.FormValue("count") == "true" {
+		var handler http.Handler
+		if handler, err = s.counting(r.Form); err == nil {
+			s.proxy, target, err = serve(handler)
+		}
 	}
 	if err == nil {
 		_, err = h.reverse("tcp:"+devicePort, target)
@@ -140,6 +146,16 @@ func (h *helper) start(r *http.Request) (string, error) {
 	}
 	h.servers[devicePort] = s
 	return fmt.Sprintf(`{"port":%s}`, s.port), nil
+}
+
+// stop ends the server but keeps the device's port, as when a person stops their server.
+func (h *helper) stop(r *http.Request) (string, error) {
+	s := h.servers[r.FormValue("port")]
+	if s == nil {
+		return "", fmt.Errorf("no server on device port %s", r.FormValue("port"))
+	}
+	s.kill()
+	return "", nil
 }
 
 func (h *helper) count(r *http.Request) (string, error) {
@@ -255,24 +271,41 @@ func (s *server) isEmpty() bool {
 }
 
 // counting counts every request and passes it on to the server, the slow one ("GET /todos") only after 3 seconds.
-func (s *server) counting(slow string) http.Handler {
+// The silent one never gets an answer, and the faked one gets the status and body from options.
+func (s *server) counting(options url.Values) (http.Handler, error) {
 	s.counts = map[string]int{}
+	status, err := strconv.Atoi(options.Get("status"))
+	if err != nil && options.Has("faked") {
+		return nil, fmt.Errorf("the faked answer's status: %w", err)
+	}
 	forward := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:" + s.port})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request := r.Method + " " + r.URL.Path
 		s.mu.Lock()
 		s.counts[request]++
 		s.mu.Unlock()
-		if request == slow {
+		switch request {
+		case options.Get("slow"):
 			select {
 			case <-time.After(3 * time.Second):
 			case <-s.exited: // the next server may get the same port, and this request isn't for that one
 				http.Error(w, "the server has ended", http.StatusBadGateway)
 				return
 			}
+		case options.Get("silent"):
+			io.Copy(io.Discard, r.Body) // only after the body does the context end when the client goes away
+			select {
+			case <-r.Context().Done():
+			case <-s.exited:
+			}
+			return
+		case options.Get("faked"):
+			w.WriteHeader(status)
+			io.WriteString(w, options.Get("body"))
+			return
 		}
 		forward.ServeHTTP(w, r)
-	})
+	}), nil
 }
 
 func (s *server) kill() {
